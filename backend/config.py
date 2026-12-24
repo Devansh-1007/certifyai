@@ -20,6 +20,21 @@ mysql_user = os.getenv("MYSQL_USER")
 mysql_pass = os.getenv("MYSQL_PASS")
 mysql_db = os.getenv("MYSQL_DB")
 mysql_port = os.getenv("MYSQL_PORT")
+mysql_ssl_ca = os.getenv("MYSQL_SSL_CA", "").strip()
+
+
+def mysql_options():
+    options = {
+        "user": mysql_user,
+        "password": mysql_pass,
+        "host": mysql_host,
+        "database": mysql_db,
+        "port": mysql_port,
+    }
+    if mysql_ssl_ca:
+        options.update(ssl_ca=mysql_ssl_ca, ssl_verify_cert=True, ssl_verify_identity=True)
+    return options
+
 
 # Certificate file paths
 baseCert_path = os.getenv("BASE_CERT_PATH")

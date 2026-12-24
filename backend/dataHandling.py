@@ -13,13 +13,7 @@ logging.basicConfig(
 
 
 def configureMySQL():
-    return mysql.connector.connect(
-        user=mysql_user,
-        password=mysql_pass,
-        host=mysql_host,
-        database=mysql_db,
-        port=mysql_port,
-    )
+    return mysql.connector.connect(**mysql_options())
 
 
 def insertClient(Client, TABLE):
