@@ -8,12 +8,14 @@ Client-protected:
     GET  /myCertificates          -> this client's issued certificates (uid + status)
     POST /revokeCertificate/<uid> -> mark a certificate revoked
     POST /reinstateCertificate/<uid> -> undo a revocation
+    POST /deleteCertificate/<uid> -> delete the certificate, its files and its record
 """
 
 import logging
 
 from flask import Blueprint, jsonify, g
 
+from deletion import delete_certificate
 from middleware import require_member
 import verification
 
@@ -61,3 +63,15 @@ def reinstate(uid):
     if not ok:
         return jsonify({"description": "Certificate not found for this client"}), 404
     return jsonify({"status": "Success", "CERT_UID": uid, "STATUS": "VALID"})
+
+
+@verify_bp.route("/deleteCertificate/<uid>", methods=["POST"])
+@require_member()
+def delete(uid):
+    try:
+        if not delete_certificate(g.org_id, uid):
+            return jsonify({"description": "Certificate not found"}), 404
+        return jsonify({"status": "Success", "CERT_UID": uid})
+    except Exception as e:  # noqa: BLE001
+        logging.error("Certificate delete failed: %s", e)
+        return jsonify({"description": "Failed to delete the certificate. Try again."}), 500

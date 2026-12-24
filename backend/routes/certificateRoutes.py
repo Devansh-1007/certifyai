@@ -29,7 +29,7 @@ certificate_bp = Blueprint("certificates", __name__)
 
 @certificate_bp.route("/generateCertificate", methods=["POST"])
 @swag_from(swagger_doc("generate_certificate.yaml"))
-@require_member()
+@require_member(creates=True)
 def generatecert():
     try:
         data = request.get_json()

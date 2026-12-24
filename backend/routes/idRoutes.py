@@ -25,7 +25,7 @@ id_bp = Blueprint("ids", __name__)
 
 @id_bp.route("/generateId", methods=["POST"])
 @swag_from(swagger_doc("generate_id.yaml"))
-@require_member()
+@require_member(creates=True)
 def generateId():
     try:
         data = request.get_json()

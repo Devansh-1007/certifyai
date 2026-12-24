@@ -20,6 +20,7 @@ import jwt as pyjwt
 
 from auth_jwt import decode_token
 from config import admin_token, platform_admins
+import tenancy
 from tenancy import ROLE_RANK
 
 logging.basicConfig(
@@ -51,11 +52,14 @@ def _claims_or_error():
         return None, _reject("Invalid session token.")
 
 
-def require_member(minimum="member"):
+def require_member(minimum="member", creates=False):
     """
     Any signed-in member of an organisation. `minimum` raises the bar to
     'admin' or 'owner'. The tenant is taken from the token, never the request,
     so one organisation can't address another's data.
+
+    Sessions outlive a deleted organisation, so routes that save new data pass
+    creates=True to check that it still exists.
     """
     def decorator(f):
         @wraps(f)
@@ -71,6 +75,9 @@ def require_member(minimum="member"):
             role = claims.get("role", "member")
             if ROLE_RANK.get(role, -1) < ROLE_RANK.get(minimum, 0):
                 return _reject("This action needs {} access.".format(minimum), 403)
+
+            if creates and not tenancy.get_organisation(org_id):
+                return _reject("This organisation has been deleted.")
 
             g.org_id = org_id
             g.user_id = claims.get("sub")

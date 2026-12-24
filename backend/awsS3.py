@@ -11,6 +11,7 @@ Env (all optional — unset means default AWS credential chain):
 
 import os
 import logging
+from concurrent.futures import ThreadPoolExecutor
 
 import boto3
 from botocore.exceptions import ClientError
@@ -70,6 +71,13 @@ def getSignedUrl(file_name, bucket):
 
 def delete_file(file_name, bucket):
     _client().delete_object(Bucket=bucket, Key=_key(file_name))
+
+
+def delete_files(file_names, bucket):
+    """Delete many files at once. Raises if any fails; missing files are fine."""
+    client = _client()
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        list(pool.map(lambda name: client.delete_object(Bucket=bucket, Key=_key(name)), file_names))
 
 
 def downloadFile(bucket, folder_path, file_name):

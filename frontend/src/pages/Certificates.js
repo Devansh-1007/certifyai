@@ -54,6 +54,22 @@ const Certificates = () => {
     }
   };
 
+  const remove = async (c) => {
+    const ok = await confirmAction({
+      title: "Delete certificate?",
+      text: `This permanently deletes ${c.RECIPIENT_NAME}'s certificate and its files. Its QR code will show "Not found". If it came from a batch, the uploaded list stays until you delete that batch.`,
+      button: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.post(`/deleteCertificate/${c.CERT_UID}`);
+      load();
+    } catch (err) {
+      showError(err, "Delete failed");
+    }
+  };
+
   const q = query.trim().toLowerCase();
   const shown = certs.filter((c) =>
     [c.RECIPIENT_NAME, c.EVENT_NAME, c.CERT_UID].some((v) => (v || "").toLowerCase().includes(q))
@@ -79,6 +95,7 @@ const Certificates = () => {
           <TextButton tone={c.STATUS === "REVOKED" ? "ok" : "bad"} onClick={() => toggleRevoke(c)}>
             {c.STATUS === "REVOKED" ? "Reinstate" : "Revoke"}
           </TextButton>
+          <TextButton tone="bad" onClick={() => remove(c)}>Delete</TextButton>
         </span>
       ),
     },
