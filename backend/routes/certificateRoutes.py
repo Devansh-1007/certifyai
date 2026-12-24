@@ -8,8 +8,9 @@ from flasgger import swag_from
 from config import bucket, allCertImgPath, allCertPdfPath, base_url
 from middleware import require_member
 from models import Client, Certificate
-from certificates import generateCert
+from certificates import complete_details, default_template, generateCert
 from awsS3 import downloadFile
+import tenancy
 import verification
 from dataHandling import (
     getCertificateInfo,
@@ -35,7 +36,24 @@ def generatecert():
         CERTIFICATE_NAME = data["CERTIFICATE_NAME"]
         CURRENT_CLIENT = g.client_id
 
-        overrides = dict(data.get("DATA") or {})
+        template = default_template()
+        template_name = data.get("TEMPLATE_NAME")
+        if template_name and template_name != "Classic Achievement":
+            import json as _json
+            from dataHandling import configureMySQL
+            db = configureMySQL()  # keep the connection referenced, or it is GC'd mid-query (error 2055)
+            cur = db.cursor()
+            cur.execute(
+                "SELECT TEMPLATE_JSON FROM TEMPLATE_DETAILS WHERE CLIENT_ID=%s AND TEMPLATE_NAME=%s",
+                (CURRENT_CLIENT, template_name),
+            )
+            row = cur.fetchone()
+            if row is None:
+                return jsonify({"description": "Template '" + template_name + "' not found"}), 404
+            template = _json.loads(row[0])
+
+        org = tenancy.get_organisation(g.org_id) or {}
+        overrides = complete_details(template, data.get("DATA"), org.get("NAME"))
         event = overrides.get("EVENT_NAME")
         issue_date = overrides.get("ISSUE_DATE")
 
@@ -56,22 +74,6 @@ def generatecert():
                         (base_url or "http://localhost:5000").rstrip("/"), existing
                     ),
                 }), 409
-
-        template = None
-        template_name = data.get("TEMPLATE_NAME")
-        if template_name and template_name != "Classic Achievement":
-            import json as _json
-            from dataHandling import configureMySQL
-            db = configureMySQL()  # keep the connection referenced, or it is GC'd mid-query (error 2055)
-            cur = db.cursor()
-            cur.execute(
-                "SELECT TEMPLATE_JSON FROM TEMPLATE_DETAILS WHERE CLIENT_ID=%s AND TEMPLATE_NAME=%s",
-                (CURRENT_CLIENT, template_name),
-            )
-            row = cur.fetchone()
-            if row is None:
-                return jsonify({"description": "Template '" + template_name + "' not found"}), 404
-            template = _json.loads(row[0])
 
         # Issue a verifiable, signed UID and point the QR at the public verify URL.
         cert_uid, _ = verification.create_record(CURRENT_CLIENT, CERTIFICATE_NAME, event, issue_date)
