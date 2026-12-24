@@ -1,3 +1,3 @@
 from templateEngine.schema import TEMPLATE_SCHEMA, validate_template
 from templateEngine.renderer import render_template, layout_report, extract_placeholders
-from templateEngine.verify_qr import with_verify_qr
+from templateEngine.finishing import finish_template
