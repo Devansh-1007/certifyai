@@ -24,6 +24,8 @@ logging.basicConfig(
 _PRESET = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "templateEngine", "presets", "default_certificate.json")
 
+DEFAULT_EVENT = "Outstanding Achievement"
+
 
 def _safe_key(value):
     """
@@ -41,12 +43,28 @@ def default_template():
         return json.load(f)
 
 
+def complete_details(template, overrides, issuer):
+    """
+    Fill blank details before the certificate is signed, so the verification
+    record holds exactly what gets printed.
+    """
+    defaults = {"ISSUE_DATE": datetime.date.today().strftime("%d %B %Y")}
+    if issuer:
+        defaults["SIGNATORY_NAME"] = issuer
+    if "EVENT_NAME" in extract_placeholders(template):
+        defaults["EVENT_NAME"] = DEFAULT_EVENT
+    details = dict(overrides or {})
+    for name, value in defaults.items():
+        details[name] = details.get(name) or value
+    return details
+
+
 def build_data(template, RECIPIENT_NAME, CLIENT_ID, overrides=None):
     """Fill every placeholder the template uses: request overrides > defaults."""
     overrides = overrides or {}
     defaults = {
         "RECIPIENT_NAME": RECIPIENT_NAME,
-        "EVENT_NAME": "Outstanding Achievement",
+        "EVENT_NAME": DEFAULT_EVENT,
         "ISSUE_DATE": datetime.date.today().strftime("%d %B %Y"),
         "SIGNATORY_NAME": CLIENT_ID,
         "SIGNATORY_TITLE": "Authorized Signatory",
