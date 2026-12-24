@@ -21,7 +21,8 @@ import threading
 
 from config import allCertImgPath, allCertPdfPath, base_url
 from dataHandling import configureMySQL
-from certificates import render_certificate
+from certificates import complete_details, render_certificate
+import tenancy
 import verification
 
 logging.basicConfig(
@@ -129,15 +130,24 @@ def start_render(client_id, job_id, rows, template, name_field):
     worker.start()
 
 
+def _issuer_name(org_id):
+    try:
+        return (tenancy.get_organisation(org_id) or {}).get("NAME")
+    except Exception as e:  # noqa: BLE001 - a failed lookup shouldn't stall the job
+        logging.warning("Organisation name unavailable (%s)", e)
+        return None
+
+
 def _render_job(client_id, job_id, rows, template, name_field):
     processed = succeeded = failed = 0
     errors = []
     outputs = []  # (arcname, filepath) pairs for the zip
+    issuer = _issuer_name(client_id)
 
     for i, row in enumerate(rows):
         cert_name = _sanitize(row.get(name_field, ""))
         try:
-            overrides = dict(row)
+            overrides = complete_details(template, row, issuer)
             cert_uid, _ = verification.create_record(
                 client_id, cert_name, overrides.get("EVENT_NAME"), overrides.get("ISSUE_DATE"),
             )
