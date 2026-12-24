@@ -147,7 +147,7 @@ def files_of(storage, org):
 def test_delete_certificate_removes_only_that_one(db, storage, tmp_path, linked):
     uids = {event: issue("org-1", "Asha", event, linked) for event in ("First", "Second", "Third")}
     other = issue("org-2", "Asha", "Second", linked)
-    kept = {f for f in storage.files if uids["Second"] not in f}
+    kept = {f for f in storage.files if certificates.safe_key(uids["Second"]) not in f}
 
     assert call("POST", "/deleteCertificate/" + uids["Second"], role="member").status_code == 200
 
