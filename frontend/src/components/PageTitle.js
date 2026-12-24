@@ -5,6 +5,8 @@ const HOME = "CertifyAI: certificates anyone can check";
 const TITLES = {
   "/login": "Sign in",
   "/signup": "Create an organisation",
+  "/privacy": "Privacy Policy",
+  "/terms": "Terms of Use",
   "/dashboard": "Dashboard",
   "/generate-certificate": "New certificate",
   "/certificates": "Certificates",

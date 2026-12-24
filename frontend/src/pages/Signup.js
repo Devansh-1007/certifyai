@@ -5,6 +5,7 @@ import { errorMessage } from '../api/errors'
 import Alert from '../components/Alert'
 import AuthPage from '../components/AuthPage'
 import GoogleButton from '../components/GoogleButton'
+import { LegalLink } from '../components/LegalPage'
 import { Button, Field } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
 
@@ -99,6 +100,12 @@ const Signup = () => {
           {busy ? 'Creating your workspace…' : 'Create organisation'}
         </Button>
       </form>
+
+      <p className="mt-5 text-sm text-mute">
+        By signing up, with Google or email, you agree to the{' '}
+        <LegalLink to="/terms">Terms</LegalLink> and{' '}
+        <LegalLink to="/privacy">Privacy Policy</LegalLink>.
+      </p>
 
       <p className="mt-6 text-mute">
         Already have an account?{' '}

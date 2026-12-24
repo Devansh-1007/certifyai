@@ -16,3 +16,14 @@ test("says so when a page doesn't exist", () => {
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Page not found");
   expect(document.title).toBe("Page not found | CertifyAI");
 });
+
+test.each([
+  ["/privacy", "Privacy Policy"],
+  ["/terms", "Terms of Use"],
+])("%s opens without signing in and says how to write to us", (path, title) => {
+  window.history.pushState({}, "", path);
+  render(<App />);
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(title);
+  expect(document.title).toBe(`${title} | CertifyAI`);
+  expect(screen.getAllByRole("link", { name: /@/ })[0]).toHaveAttribute("href", expect.stringMatching(/^mailto:/));
+});

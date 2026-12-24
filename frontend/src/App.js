@@ -16,8 +16,10 @@ import Templates from "./pages/Templates";
 import TemplateDesigner from "./pages/TemplateDesigner";
 import AdminConsole from "./pages/AdminConsole";
 import NotFound from "./pages/NotFound";
+import Privacy from "./pages/Privacy";
 import Signup from "./pages/Signup";
 import Team from "./pages/Team";
+import Terms from "./pages/Terms";
 import Verify from "./pages/Verify";
 
 const App = () => (
@@ -28,6 +30,8 @@ const App = () => (
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
         <Route path="/verify/:id" element={<Verify />} />
         <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
           <Route path="/dashboard" element={<Dashboard />} />
