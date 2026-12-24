@@ -93,9 +93,9 @@ const GoogleButton = ({ orgName, onSuccess, onError, text = "signin_with" }) => 
 
       holder.current.innerHTML = "";
       window.google.accounts.id.renderButton(holder.current, {
-        theme: "filled_black",
+        theme: "outline",
         size: "large",
-        shape: "pill",
+        shape: "rectangular",
         width: 320,
         text,
       });
@@ -123,26 +123,26 @@ const GoogleButton = ({ orgName, onSuccess, onError, text = "signin_with" }) => 
       />
 
       {status === "loading" && (
-        <p className="text-center text-xs text-slate-500">Loading Google sign-in…</p>
+        <p className="text-center text-mute">Loading Google sign-in…</p>
       )}
 
       {status === "error" && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-center text-xs text-amber-200">
+        <div className="rounded-lg bg-warn-tint px-4 py-3 text-center text-warn">
           <p>{problem}</p>
           <button
             type="button"
             onClick={start}
-            className="mt-2 underline underline-offset-2 hover:text-amber-100"
+            className="min-h-[44px] font-semibold underline underline-offset-4"
           >
             Try again
           </button>
         </div>
       )}
 
-      <div className="mt-6 flex items-center gap-3 text-xs uppercase tracking-wide text-slate-600">
-        <span className="h-px flex-1 bg-slate-800" />
+      <div className="mt-6 flex items-center gap-3 text-mute">
+        <span className="h-px flex-1 bg-line" />
         or use email
-        <span className="h-px flex-1 bg-slate-800" />
+        <span className="h-px flex-1 bg-line" />
       </div>
     </div>
   );

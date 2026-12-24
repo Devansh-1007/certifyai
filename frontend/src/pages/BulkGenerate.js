@@ -3,22 +3,24 @@ import { Link } from "react-router-dom";
 import api from "../api/client";
 import { errorMessage, showError } from "../api/errors";
 import Alert from "../components/Alert";
+import { Badge, Button, Field, PageHead, Panel, Table, TextButton } from "../components/ui";
+import classic from "../templates/classicAchievement.json";
+import { downloadFile } from "../utils/files";
 
-const inputCls =
-  "w-full rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none";
-
-// anomaly type -> badge colour + short label
-const BADGE = {
-  missing: ["bg-rose-500/20 text-rose-300", "missing"],
-  whitespace: ["bg-sky-500/20 text-sky-300", "spacing"],
-  casing: ["bg-amber-500/20 text-amber-300", "casing"],
-  duplicate_exact: ["bg-rose-500/20 text-rose-300", "duplicate"],
-  duplicate_near: ["bg-fuchsia-500/20 text-fuchsia-300", "near-dup"],
+const FINDING = {
+  missing: ["Missing", "bad"],
+  whitespace: ["Spacing", "info"],
+  casing: ["Capitals", "warn"],
+  duplicate_exact: ["Duplicate", "bad"],
+  duplicate_near: ["Similar name", "warn"],
 };
+const STEPS = [["upload", "Upload"], ["review", "Review"], ["progress", "Issue"], ["done", "Download"]];
+
+const words = (name) => name.charAt(0) + name.slice(1).toLowerCase().replace(/_/g, " ");
 
 const BulkGenerate = () => {
   const [templates, setTemplates] = useState([]);
-  const [templateName, setTemplateName] = useState("Classic Achievement");
+  const [templateName, setTemplateName] = useState(classic.name);
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -37,16 +39,7 @@ const BulkGenerate = () => {
   // ---- upload ----
   const downloadRosterTemplate = async () => {
     try {
-      const res = await api.get("/bulk/template", {
-        params: { TEMPLATE_NAME: templateName },
-        responseType: "blob",
-      });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `roster-template.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await downloadFile("/bulk/template", "roster-template.csv", { TEMPLATE_NAME: templateName });
     } catch (err) {
       showError(err, "Couldn't download the template");
     }
@@ -115,19 +108,13 @@ const BulkGenerate = () => {
         setStep("done");
       }
     } catch {
-      clearInterval(pollRef.current);
+      // The batch keeps running on the server; the next tick asks again.
     }
   };
 
   const download = async () => {
     try {
-      const res = await api.get(`/bulk/jobs/${review.JOB_ID}/download`, { responseType: "blob" });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `certificates_batch_${review.JOB_ID}.zip`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await downloadFile(`/bulk/jobs/${review.JOB_ID}/download`, `certificates_batch_${review.JOB_ID}.zip`);
     } catch (err) {
       showError(err, "Download failed");
     }
@@ -142,33 +129,73 @@ const BulkGenerate = () => {
     setFile(null);
   };
 
-  const columns = review ? review.PLACEHOLDERS : [];
+  // The verify link is generated per certificate, so it is never a roster column.
+  const editable = (name) => name !== "VERIFY_URL";
+  const columns = (review?.PLACEHOLDERS || []).filter(editable);
+  const missing = (review?.UNMAPPED_PLACEHOLDERS || []).filter(editable);
   const counts = review?.REPORT?.counts || {};
 
+  const current = STEPS.findIndex(([key]) => key === step);
+
+  const inputColumn = (c) => ({
+    label: words(c),
+    cell: (row, i) => (
+      <input
+        aria-label={`${words(c)}, row ${i + 1}`}
+        value={row[c] || ""}
+        onChange={editCell(i, c)}
+        className="min-h-[44px] w-full rounded-md border border-line bg-white px-2.5 lg:min-w-[10.5rem]"
+      />
+    ),
+  });
+
+  const reviewColumns = [
+    { label: "Row", main: true, cell: (_, i) => <span className="text-mute">{i + 1}</span> },
+    ...columns.filter((c) => c === review.NAME_FIELD).map(inputColumn),
+    {
+      label: "Findings",
+      actions: true,
+      cell: (_, i) => (
+        <span className="grid gap-1.5 lg:min-w-[14rem]">
+          {(anomaliesByRow[i] || []).map((f, k) => {
+            const [label, tone] = FINDING[f.type] || [f.type, "none"];
+            return (
+              <span key={k} className="text-sm">
+                <Badge tone={tone}>{label}</Badge> <span className="text-mute">{f.message}</span>
+              </span>
+            );
+          })}
+        </span>
+      ),
+    },
+    ...columns.filter((c) => c !== review.NAME_FIELD).map(inputColumn),
+  ];
+
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      <h1 className="mb-2 font-display text-3xl text-slate-50">Bulk certificates</h1>
-      <p className="mb-8 text-sm text-slate-400">
-        Upload a roster (CSV / Excel). The anomaly agent flags duplicates, casing and missing
-        fields for you to review before rendering — safe fixes are pre-applied. Design templates
-        in the <Link to="/designer" className="text-amber-400">AI Designer</Link>.
-      </p>
+    <>
+      <PageHead title="Bulk issue">
+        Upload a spreadsheet and check the names. Then issue every certificate at once.
+      </PageHead>
 
-      {/* stepper */}
-      <div className="mb-8 flex gap-2 text-xs">
-        {["upload", "review", "progress", "done"].map((s, i) => (
-          <span
-            key={s}
-            className={`rounded-full px-3 py-1 capitalize ${
-              step === s ? "bg-amber-500 text-slate-950" : "bg-slate-800 text-slate-400"
-            }`}
+      <ol className="mb-8 flex flex-wrap gap-x-7 gap-y-2">
+        {STEPS.map(([key, label], i) => (
+          <li
+            key={key}
+            aria-current={i === current ? "step" : undefined}
+            className={`flex items-center gap-2 ${i === current ? "font-bold" : "text-mute"}`}
           >
-            {i + 1}. {s}
-          </span>
+            <span
+              className={`grid h-7 w-7 place-items-center rounded-full text-sm font-bold ${
+                i <= current ? "bg-brand text-white" : "bg-soft text-mute"
+              }`}
+            >
+              {i + 1}
+            </span>
+            {label}
+          </li>
         ))}
-      </div>
+      </ol>
 
-      {/* STEP 1 — upload */}
       {error && (
         <Alert kind="error" title="Couldn't process that file" onClose={() => setError(null)}>
           {error}
@@ -176,215 +203,141 @@ const BulkGenerate = () => {
       )}
 
       {step === "upload" && (
-        <form onSubmit={upload} className="grid max-w-xl gap-4">
-          <div>
-            <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">Template</label>
-            <select className={inputCls} value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
-              <option value="Classic Achievement">Classic Achievement (default)</option>
-              {templates.map((t) => (
+        <form onSubmit={upload} className="grid max-w-2xl gap-6">
+          <Field as="select" label="Template" value={templateName} onChange={(e) => setTemplateName(e.target.value)}>
+            <option value={classic.name}>{classic.name}</option>
+            {templates
+              .filter((t) => t.TEMPLATE_NAME !== classic.name)
+              .map((t) => (
                 <option key={t.TEMPLATE_NAME} value={t.TEMPLATE_NAME}>{t.TEMPLATE_NAME}</option>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">Roster file (.csv / .xlsx)</label>
+          </Field>
+          <Panel>
+            <label htmlFor="roster" className="mb-2 block font-semibold">Your list</label>
             <input
+              id="roster"
               type="file"
               accept=".csv,.tsv,.xlsx,.xlsm"
+              aria-describedby="roster-hint"
               onChange={(e) => setFile(e.target.files[0])}
-              className="block w-full text-sm text-slate-400 file:mr-4 file:rounded-lg file:border-0 file:bg-amber-500 file:px-4 file:py-2 file:font-semibold file:text-slate-950 hover:file:bg-amber-400"
+              className="block w-full text-mute file:mr-4 file:min-h-[44px] file:cursor-pointer file:rounded-md file:border file:border-solid file:border-edge file:bg-white file:px-4 file:font-bold file:text-ink"
             />
-            <p className="mt-2 text-xs leading-relaxed text-slate-500">
-              Accepts .csv, .tsv and .xlsx (max 5 MB, 2000 rows). The delimiter is detected
-              automatically (comma, semicolon, tab or pipe) and title rows above the header are skipped.
-              Columns are matched to template fields by name, common synonyms
-              (&ldquo;Full Name&rdquo;, &ldquo;Candidate&rdquo;, &ldquo;Course&rdquo;) and fuzzy matching —
-              you&rsquo;ll see exactly what matched on the next screen.
+            <p id="roster-hint" className="mt-3 text-[15px] text-mute">
+              CSV, TSV or Excel, up to 5 MB and 2,000 rows. Columns such as “Full name” or “Course”
+              are matched to the template for you, and you see the result before anything is issued.
             </p>
-            <button
-              type="button"
-              onClick={downloadRosterTemplate}
-              className="mt-3 text-sm font-medium text-amber-400 hover:underline"
-            >
-              ↓ Download a ready-to-fill CSV for this template
-            </button>
-          </div>
-          <button disabled={busy} className="rounded-lg bg-amber-500 py-2.5 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
-            {busy ? "Analysing…" : "Upload & review"}
-          </button>
+            <TextButton onClick={downloadRosterTemplate} className="mt-1">Download a sample CSV for this template</TextButton>
+          </Panel>
+          <Button type="submit" disabled={busy} className="min-h-[52px] text-[17px]">
+            {busy ? "Checking your list…" : "Upload and review"}
+          </Button>
         </form>
       )}
 
-      {/* STEP 2 — review */}
       {step === "review" && review && (
-        <div>
-          {review.MAPPING_REPORT && review.MAPPING_REPORT.length > 0 && (
-            <div className="mb-5 rounded-2xl border border-slate-800 bg-slate-900/50 p-4">
-              <h3 className="mb-3 text-sm font-semibold text-slate-200">Detected columns</h3>
-              <div className="flex flex-wrap gap-2 text-xs">
+        <>
+          {review.MAPPING_REPORT?.length > 0 && (
+            <Panel title="Your columns" className="mb-6">
+              <ul className="flex flex-wrap gap-2">
                 {review.MAPPING_REPORT.map((m) => {
-                  const cls = !m.PLACEHOLDER
-                    ? "border-slate-700 bg-slate-800/60 text-slate-500"
-                    : m.METHOD === "exact" || m.METHOD === "manual"
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-                    : "border-amber-500/40 bg-amber-500/10 text-amber-200";
+                  const sure = m.METHOD === "exact" || m.METHOD === "manual";
                   return (
-                    <span key={m.HEADER} className={`rounded-lg border px-2.5 py-1.5 ${cls}`}>
-                      <span className="font-mono">{m.HEADER}</span>
+                    <li key={m.HEADER} className="max-w-full break-words rounded-md border border-line bg-white px-3 py-1.5 text-[15px]">
+                      <strong>{m.HEADER}</strong>{" "}
                       {m.PLACEHOLDER ? (
                         <>
-                          {" → "}
-                          <span className="font-mono">{m.PLACEHOLDER}</span>
-                          {m.METHOD !== "exact" && m.METHOD !== "manual" && (
-                            <span className="opacity-70"> ({m.METHOD} {m.CONFIDENCE}%)</span>
-                          )}
+                          is used as {words(m.PLACEHOLDER).toLowerCase()}
+                          {!sure && <span className="text-warn"> ({m.CONFIDENCE}% sure)</span>}
                         </>
                       ) : (
-                        <span className="opacity-70"> · ignored</span>
+                        <span className="text-mute">is not used</span>
                       )}
-                    </span>
+                    </li>
                   );
                 })}
-              </div>
-              {review.UNMAPPED && review.UNMAPPED.length > 0 && (
-                <p className="mt-3 text-xs text-amber-300/90">
-                  No column found for: <span className="font-mono">{review.UNMAPPED.join(", ")}</span> —
-                  these fall back to defaults on every certificate.
-                </p>
-              )}
-            </div>
+              </ul>
+            </Panel>
           )}
 
-          <div className="mb-5 flex flex-wrap items-center gap-3">
-            <span className="text-sm text-slate-300">
-              {review.REPORT.total_rows} rows · {review.REPORT.anomaly_count} findings
-            </span>
+          {missing.length > 0 && (
+            <Alert kind="warning">
+              No column found for {missing.map((p) => words(p).toLowerCase()).join(", ")}. Every
+              certificate will use the default, unless you fill it in below.
+            </Alert>
+          )}
+
+          <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <h2 className="mr-2 text-xl font-bold">
+              {review.REPORT.total_rows} rows, {review.REPORT.anomaly_count} to check
+            </h2>
             {Object.entries(counts).map(([type, n]) => {
-              const [cls, label] = BADGE[type] || ["bg-slate-700 text-slate-300", type];
-              return (
-                <span key={type} className={`rounded-full px-3 py-1 text-xs ${cls}`}>
-                  {n} {label}
-                </span>
-              );
+              const [label, tone] = FINDING[type] || [type, "none"];
+              return <Badge key={type} tone={tone}>{label}: {n}</Badge>;
             })}
-            <button onClick={resetToOriginal} className="ml-auto text-xs text-slate-400 hover:text-slate-200 underline">
-              Reset to original values
-            </button>
+            <TextButton onClick={resetToOriginal} className="sm:ml-auto">Undo automatic fixes</TextButton>
           </div>
 
-          {review.UNMAPPED_PLACEHOLDERS.length > 0 && (
-            <p className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
-              No roster column mapped to: {review.UNMAPPED_PLACEHOLDERS.join(", ")}. These fall back
-              to template defaults.
-            </p>
-          )}
-
-          <div className="overflow-x-auto rounded-2xl border border-slate-800">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-900/80 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">#</th>
-                  {columns.map((c) => (
-                    <th key={c} className="px-3 py-2">
-                      {c}
-                      {c === review.NAME_FIELD && <span className="ml-1 text-amber-400">•</span>}
-                    </th>
-                  ))}
-                  <th className="px-3 py-2">Findings</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, i) => {
-                  const flags = anomaliesByRow[i] || [];
-                  const hasHigh = flags.some((f) => f.severity === "high");
-                  return (
-                    <tr key={i} className={`border-t border-slate-800 ${hasHigh ? "bg-rose-500/5" : ""}`}>
-                      <td className="px-3 py-2 text-slate-500">{i + 1}</td>
-                      {columns.map((c) => (
-                        <td key={c} className="px-2 py-1.5">
-                          <input
-                            value={row[c] || ""}
-                            onChange={editCell(i, c)}
-                            className="w-full min-w-[8rem] rounded border border-transparent bg-transparent px-2 py-1 text-slate-200 hover:border-slate-700 focus:border-amber-500 focus:outline-none"
-                          />
-                        </td>
-                      ))}
-                      <td className="px-3 py-2">
-                        <div className="flex flex-wrap gap-1">
-                          {flags.map((f, k) => {
-                            const [cls, label] = BADGE[f.type] || ["bg-slate-700 text-slate-300", f.type];
-                            return (
-                              <span key={k} title={f.message} className={`cursor-help rounded px-1.5 py-0.5 text-[10px] ${cls}`}>
-                                {label}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="overflow-x-auto">
+            <Table
+              columns={reviewColumns}
+              rows={rows}
+              rowKey={(_, i) => i}
+              rowClass={(_, i) => ((anomaliesByRow[i] || []).some((f) => f.severity === "high") ? "bg-bad-tint/50" : "")}
+            />
           </div>
 
-          <div className="mt-6 flex items-center gap-4">
-            <button onClick={approve} disabled={busy} className="rounded-lg bg-amber-500 px-6 py-2.5 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
-              {busy ? "Starting…" : `Approve & generate ${rows.length} certificates`}
-            </button>
-            <button onClick={restart} className="text-sm text-slate-400 hover:text-slate-200">Cancel</button>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button onClick={approve} disabled={busy} className="min-h-[52px] px-7 text-[17px]">
+              {busy ? "Starting…" : `Issue ${rows.length} certificate${rows.length === 1 ? "" : "s"}`}
+            </Button>
+            <Button variant="outline" onClick={restart} className="min-h-[52px]">Cancel</Button>
           </div>
-        </div>
+        </>
       )}
 
-      {/* STEP 3 — progress */}
       {step === "progress" && job && (
-        <div className="max-w-xl">
-          <p className="mb-3 text-slate-300">Rendering certificates…</p>
-          <div className="h-3 overflow-hidden rounded-full bg-slate-800">
+        <Panel title="Issuing certificates…" className="max-w-2xl">
+          <div
+            role="progressbar"
+            aria-label="Certificates issued"
+            aria-valuemin={0}
+            aria-valuemax={job.TOTAL}
+            aria-valuenow={job.PROCESSED}
+            className="h-3 overflow-hidden rounded-full bg-line"
+          >
             <div
-              className="h-full bg-amber-500 transition-all"
+              className="h-full bg-brand transition-all"
               style={{ width: `${job.TOTAL ? (job.PROCESSED / job.TOTAL) * 100 : 0}%` }}
             />
           </div>
-          <p className="mt-3 text-sm text-slate-400">
-            {job.PROCESSED} / {job.TOTAL} · {job.SUCCEEDED} ok · {job.FAILED} failed
+          <p className="mt-3 text-mute">
+            {job.PROCESSED} of {job.TOTAL} done{job.FAILED > 0 && `, ${job.FAILED} failed`}. You can leave this page; the
+            batch will be in{" "}
+            <Link to="/batch-jobs" className="font-semibold text-brand underline underline-offset-4">Batch jobs</Link>.
           </p>
-        </div>
+        </Panel>
       )}
 
-      {/* STEP 4 — done */}
       {step === "done" && job && (
-        <div className="max-w-xl rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-          <h2 className="mb-2 font-semibold text-slate-100">
-            Batch {job.STATUS === "DONE" ? "complete" : "finished with errors"}
-          </h2>
-          <p className="mb-5 text-sm text-slate-400">
-            {job.SUCCEEDED} certificate{job.SUCCEEDED === 1 ? "" : "s"} rendered
+        <Panel title={job.STATUS === "DONE" ? "Your batch is ready" : "The batch finished with errors"} className="max-w-2xl">
+          <p className="mb-5">
+            {job.SUCCEEDED} certificate{job.SUCCEEDED === 1 ? "" : "s"} issued
             {job.FAILED > 0 && `, ${job.FAILED} failed`}.
           </p>
-
           {Array.isArray(job.ERRORS_JSON) && job.ERRORS_JSON.length > 0 && (
-            <ul className="mb-5 max-h-40 overflow-y-auto rounded-lg border border-rose-500/30 bg-rose-500/5 p-3 text-xs text-rose-200">
+            <ul className="mb-5 max-h-48 overflow-y-auto rounded-lg bg-bad-tint p-4 text-[15px] text-bad">
               {job.ERRORS_JSON.map((e, i) => (
                 <li key={i}>Row {e.row} ({e.name}): {e.error}</li>
               ))}
             </ul>
           )}
-
-          <div className="flex gap-4">
-            {job.SUCCEEDED > 0 && (
-              <button onClick={download} className="rounded-lg bg-amber-500 px-6 py-2.5 font-semibold text-slate-950 hover:bg-amber-400">
-                Download zip
-              </button>
-            )}
-            <button onClick={restart} className="rounded-lg border border-slate-700 px-6 py-2.5 text-slate-300 hover:border-slate-500 hover:text-white">
-              New batch
-            </button>
+          <div className="flex flex-wrap gap-3">
+            {job.SUCCEEDED > 0 && <Button onClick={download}>Download zip</Button>}
+            <Button variant="outline" onClick={restart}>New batch</Button>
           </div>
-        </div>
+        </Panel>
       )}
-    </main>
+    </>
   );
 };
 

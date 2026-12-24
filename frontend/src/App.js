@@ -1,6 +1,6 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
-import Navbar from "./components/Navbar";
+import AppShell from "./components/AppShell";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -21,23 +21,25 @@ import Verify from "./pages/Verify";
 const App = () => (
   <AuthProvider>
     <BrowserRouter>
-      <Navbar />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
-        <Route path="/team" element={<ProtectedRoute adminOnly><Team /></ProtectedRoute>} />
         <Route path="/verify/:id" element={<Verify />} />
-        <Route path="/admin" element={<ProtectedRoute adminOnly><AdminConsole /></ProtectedRoute>} />
-        <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-        <Route path="/generate-certificate" element={<ProtectedRoute><GenerateCertificate /></ProtectedRoute>} />
-        <Route path="/certificates" element={<ProtectedRoute><Certificates /></ProtectedRoute>} />
-        <Route path="/bulk" element={<ProtectedRoute><BulkGenerate /></ProtectedRoute>} />
-        <Route path="/batch-jobs" element={<ProtectedRoute><BatchJobs /></ProtectedRoute>} />
-        <Route path="/generate-id" element={<ProtectedRoute><GenerateId /></ProtectedRoute>} />
-        <Route path="/id-cards" element={<ProtectedRoute><IdCards /></ProtectedRoute>} />
-        <Route path="/templates" element={<ProtectedRoute><Templates /></ProtectedRoute>} />
-        <Route path="/designer" element={<ProtectedRoute><TemplateDesigner /></ProtectedRoute>} />
+        <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/generate-certificate" element={<GenerateCertificate />} />
+          <Route path="/certificates" element={<Certificates />} />
+          <Route path="/bulk" element={<BulkGenerate />} />
+          <Route path="/batch-jobs" element={<BatchJobs />} />
+          <Route path="/generate-id" element={<GenerateId />} />
+          <Route path="/id-cards" element={<IdCards />} />
+          <Route path="/templates" element={<Templates />} />
+          <Route path="/designer" element={<TemplateDesigner />} />
+          <Route path="/team" element={<ProtectedRoute adminOnly><Team /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute consoleOnly><AdminConsole /></ProtectedRoute>} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   </AuthProvider>

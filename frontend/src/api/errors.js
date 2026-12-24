@@ -34,7 +34,21 @@ export function errorMessage(err, fallback = "Something went wrong.") {
   return BY_STATUS[status] || fallback;
 }
 
-const swalCfg = { background: "#0f172a", color: "#e2e8f0", confirmButtonColor: "#f59e0b" };
+const swalCfg = { color: "#14151A", confirmButtonColor: "#1733A6" };
+
+/** Ask before an action. Resolves to true only when the user confirms. */
+export async function confirmAction({ title, text, button, danger }) {
+  const { isConfirmed } = await Swal.fire({
+    icon: danger ? "warning" : "question",
+    title,
+    text,
+    showCancelButton: true,
+    confirmButtonText: button,
+    ...swalCfg,
+    ...(danger ? { confirmButtonColor: "#A32010" } : {}),
+  });
+  return isConfirmed;
+}
 
 export function showError(err, title = "Something went wrong") {
   Swal.fire({ icon: "error", title, text: errorMessage(err), ...swalCfg });

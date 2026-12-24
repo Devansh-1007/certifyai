@@ -9,6 +9,11 @@ admin_content = os.getenv("ADMIN_CONTENT", "")
 admin_token = os.getenv("ADMIN_TOKEN")
 
 admin = os.getenv("ADMIN")
+
+# Google accounts that run the platform itself, across every organisation
+platform_admins = {
+    e.strip().lower() for e in os.getenv("PLATFORM_ADMIN_EMAILS", "").split(",") if e.strip()
+}
 # Load environment variables from .env file
 
 # Base URL

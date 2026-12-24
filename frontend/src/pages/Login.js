@@ -3,11 +3,10 @@ import { Link, useNavigate } from "react-router-dom";
 import api from "../api/client";
 import { errorMessage } from "../api/errors";
 import Alert from "../components/Alert";
+import AuthPage from "../components/AuthPage";
 import GoogleButton from "../components/GoogleButton";
+import { Button, Field } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
-
-const inputCls =
-  "w-full rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none";
 
 /** Email + password. The organisation comes from the account, not a form field. */
 const Login = () => {
@@ -40,10 +39,7 @@ const Login = () => {
   };
 
   return (
-    <main className="mx-auto max-w-md px-6 py-16">
-      <h1 className="mb-2 font-display text-3xl text-slate-50">Sign in</h1>
-      <p className="mb-8 text-sm text-slate-400">Welcome back.</p>
-
+    <AuthPage title="Sign in" intro="Welcome back.">
       {notice && <Alert kind="warning" onClose={() => setNotice(null)}>{notice}</Alert>}
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
 
@@ -54,20 +50,18 @@ const Login = () => {
       />
 
       <form onSubmit={submit} className="space-y-4">
-        <input required type="email" className={inputCls} placeholder="you@organisation.com"
-               value={form.EMAIL} onChange={set("EMAIL")} />
-        <input required type="password" className={inputCls} placeholder="Password"
-               value={form.PASSWORD} onChange={set("PASSWORD")} />
-        <button disabled={busy}
-                className="w-full rounded-lg bg-amber-500 py-2.5 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
+        <Field required type="email" autoComplete="email" label="Email" value={form.EMAIL} onChange={set("EMAIL")} />
+        <Field required type="password" autoComplete="current-password" label="Password" value={form.PASSWORD} onChange={set("PASSWORD")} />
+        <Button type="submit" disabled={busy} className="w-full">
           {busy ? "Signing in…" : "Sign in"}
-        </button>
+        </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-500">
-        New here? <Link to="/signup" className="text-amber-400">Create an organisation</Link>
+      <p className="mt-6 text-mute">
+        New here?{" "}
+        <Link to="/signup" className="font-semibold text-brand underline underline-offset-4">Create an organisation</Link>
       </p>
-    </main>
+    </AuthPage>
   );
 };
 

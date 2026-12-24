@@ -1,49 +1,55 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import Swal from "sweetalert2";
 import api from "../api/client";
-import { showError } from "../api/errors";
+import { confirmAction, errorMessage, showError } from "../api/errors";
+import Alert from "../components/Alert";
+import TemplateArt from "../components/TemplateArt";
+import { Badge, ButtonLink, Loading, PageHead, TextButton, actionCls } from "../components/ui";
+import { Link } from "react-router-dom";
+import classic from "../templates/classicAchievement.json";
+import { SAMPLE } from "../templates/sample";
+import { formatDay } from "../utils/dates";
 
-const swalCfg = { background: "#0f172a", color: "#e2e8f0" };
+const Card = ({ template, name, children, note }) => (
+  <article className="min-w-0">
+    <div className="grid aspect-[1600/1130] place-items-center overflow-hidden rounded-lg border border-line bg-soft">
+      <TemplateArt template={template} data={SAMPLE} label={`${name} template`} className="max-h-full" />
+    </div>
+    <h2 className="mt-3 break-words text-[17px] font-bold leading-tight">{name}</h2>
+    <div className="mt-0.5 text-mute">{note}</div>
+    <div className="flex gap-6">
+      <Link to="/generate-certificate" state={{ template: name }} className={actionCls()}>Use</Link>
+      {children}
+    </div>
+  </article>
+);
 
 const Templates = () => {
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [preview, setPreview] = useState(null); // {name, base64}
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
 
   const load = () => {
-    setLoading(true);
     api
       .get("/templates")
-      .then(({ data }) => setTemplates(data.TEMPLATES || []))
-      .catch(() => setTemplates([]))
+      .then(({ data }) => {
+        setTemplates(data.TEMPLATES || []);
+        setError(null);
+      })
+      .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   };
   useEffect(load, []);
 
-  const showPreview = async (t) => {
-    setBusy(true);
-    setPreview(null);
-    try {
-      const { data } = await api.post("/renderPreview", { TEMPLATE: t.TEMPLATE, DATA: {} });
-      setPreview({ name: t.TEMPLATE_NAME, base64: data.BASE64 });
-    } catch (err) {
-      showError(err, "Preview failed");
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const remove = async (name) => {
-    const confirm = await Swal.fire({
-      icon: "warning", title: "Delete template?", text: name,
-      showCancelButton: true, confirmButtonText: "Delete", confirmButtonColor: "#e11d48", ...swalCfg,
+    const ok = await confirmAction({
+      title: "Delete template?",
+      text: `"${name}" will be removed. Certificates already issued with it stay as they are.`,
+      button: "Delete",
+      danger: true,
     });
-    if (!confirm.isConfirmed) return;
+    if (!ok) return;
     try {
       await api.delete(`/templates/${encodeURIComponent(name)}`);
-      if (preview?.name === name) setPreview(null);
       load();
     } catch (err) {
       showError(err, "Delete failed");
@@ -51,55 +57,24 @@ const Templates = () => {
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      <div className="mb-8 flex items-end justify-between">
-        <div>
-          <h1 className="mb-2 font-display text-3xl text-slate-50">Templates</h1>
-          <p className="text-sm text-slate-400">
-            Your saved designs. Create more in the <Link to="/designer" className="text-amber-400">AI Designer</Link>.
-          </p>
-        </div>
-        <Link to="/designer" className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400">
-          + New template
-        </Link>
-      </div>
-
+    <>
+      <PageHead title="Templates" action={<ButtonLink to="/designer">New template</ButtonLink>}>
+        Designs you can issue certificates with.
+      </PageHead>
+      {error && <Alert title="Couldn’t load your templates">{error}</Alert>}
       {loading ? (
-        <p className="text-slate-500">Loading…</p>
-      ) : templates.length === 0 ? (
-        <p className="text-slate-500">No saved templates yet — design one and hit “Save template”.</p>
+        <Loading />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-2">
-            <ul className="space-y-2">
-              {templates.map((t) => (
-                <li key={t.TEMPLATE_NAME} className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-                  <div>
-                    <p className="font-medium text-slate-100">{t.TEMPLATE_NAME}</p>
-                    <p className="text-xs text-slate-500">updated {(t.UPDATED_ON || "").slice(0, 10)}</p>
-                  </div>
-                  <div className="flex gap-3 text-xs">
-                    <button onClick={() => showPreview(t)} className="text-sky-400 hover:underline">Preview</button>
-                    <Link to="/generate-certificate" className="text-amber-400 hover:underline">Use</Link>
-                    <button onClick={() => remove(t.TEMPLATE_NAME)} className="text-rose-400 hover:underline">Delete</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="lg:col-span-3">
-            {busy && <p className="animate-pulse text-slate-500">Rendering preview…</p>}
-            {preview && (
-              <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-                <p className="mb-3 text-sm text-slate-300">{preview.name}</p>
-                <img src={`data:image/png;base64,${preview.base64}`} alt="template preview" className="rounded-lg border border-slate-800" />
-              </div>
-            )}
-            {!preview && !busy && <p className="text-slate-600">Select a template to preview it.</p>}
-          </div>
+        <div className="grid gap-x-7 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+          <Card template={classic} name={classic.name} note={<Badge>Built in</Badge>} />
+          {templates.map((t) => (
+            <Card key={t.TEMPLATE_NAME} template={t.TEMPLATE} name={t.TEMPLATE_NAME} note={`Updated ${formatDay(t.UPDATED_ON)}`}>
+              <TextButton tone="bad" onClick={() => remove(t.TEMPLATE_NAME)}>Delete</TextButton>
+            </Card>
+          ))}
         </div>
       )}
-    </main>
+    </>
   );
 };
 

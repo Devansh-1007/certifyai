@@ -58,6 +58,8 @@ export const AuthProvider = ({ children }) => {
         stale,
         canAdminister: role === "owner" || role === "admin",
         isOwner: role === "owner",
+        // The Console spans every organisation; an organisation role never opens it.
+        canUseConsole: !!state.user?.PLATFORM_ADMIN,
         login,
         logout,
         setOrg,

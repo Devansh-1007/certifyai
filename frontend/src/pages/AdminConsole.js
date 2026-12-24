@@ -2,17 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../api/client";
 import { errorMessage } from "../api/errors";
 import Alert from "../components/Alert";
+import { Badge, Button, Empty, PageHead, Panel, Table } from "../components/ui";
+import { formatDay } from "../utils/dates";
 
 /* ------------------------------------------------------------------ *
  * Small presentational helpers — charts are hand-rolled SVG so the
  * dashboard adds no charting dependency to the bundle.
  * ------------------------------------------------------------------ */
 
-const DOT = {
-  up: "bg-emerald-400",
-  degraded: "bg-amber-400",
-  down: "bg-rose-500",
-};
+const DOT = { up: "bg-ok", degraded: "bg-[#C77700]", down: "bg-seal" };
 
 const fmtDuration = (s) => {
   if (!s && s !== 0) return "—";
@@ -26,11 +24,18 @@ const fmtDuration = (s) => {
 
 const fmtTime = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-const Stat = ({ label, value, sub, tone = "text-slate-100" }) => (
-  <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-    <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-    <p className={`mt-1 font-display text-2xl ${tone}`}>{value}</p>
-    {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
+const COMPONENT = { database: "Database", storage: "File storage", llm: "AI model" };
+
+const Dot = ({ status }) => <span aria-hidden="true" className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[status] || "bg-edge"}`} />;
+
+const Stat = ({ label, value, sub, tone = "", status }) => (
+  <div className="min-w-0 rounded-xl bg-soft p-4">
+    <p className="font-semibold text-mute">{label}</p>
+    <p className={`mt-1 flex items-center gap-2 text-2xl font-extrabold tracking-tight ${tone}`}>
+      {status && <Dot status={status} />}
+      {value}
+    </p>
+    {sub && <p className="mt-0.5 truncate text-sm text-mute" title={sub}>{sub}</p>}
   </div>
 );
 
@@ -42,7 +47,7 @@ const TrafficChart = ({ series }) => {
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Requests per bucket">
       {[0.25, 0.5, 0.75, 1].map((f) => (
-        <line key={f} x1="0" x2={W} y1={H - f * H} y2={H - f * H} stroke="#1e293b" strokeWidth="1" />
+        <line key={f} x1="0" x2={W} y1={H - f * H} y2={H - f * H} stroke="#DCDCDF" strokeWidth="1" />
       ))}
       {series.map((p, i) => {
         const h = (p.REQUESTS / max) * (H - 8);
@@ -50,10 +55,10 @@ const TrafficChart = ({ series }) => {
         const x = i * (bw + gap);
         return (
           <g key={p.T}>
-            <rect x={x} y={H - h} width={bw} height={h} fill="#38bdf8" opacity="0.65" rx="1">
+            <rect x={x} y={H - h} width={bw} height={h} fill="#1733A6" rx="1">
               <title>{`${fmtTime(p.T)} · ${p.REQUESTS} req · ${p.ERRORS} errors · p95 ${p.P95_MS}ms`}</title>
             </rect>
-            {p.ERRORS > 0 && <rect x={x} y={H - eh} width={bw} height={eh} fill="#f43f5e" rx="1" />}
+            {p.ERRORS > 0 && <rect x={x} y={H - eh} width={bw} height={eh} fill="#E23D1F" rx="1" />}
           </g>
         );
       })}
@@ -72,9 +77,8 @@ const LatencyChart = ({ series }) => {
   });
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="p95 latency">
-      <polyline points={pts.join(" ")} fill="none" stroke="#fbbf24" strokeWidth="2" />
-      <polyline points={`0,${H} ${pts.join(" ")} ${W},${H}`} fill="#fbbf24" opacity="0.08" />
-      <text x="4" y="12" fill="#64748b" fontSize="10">{`peak ${max} ms`}</text>
+      <polyline points={pts.join(" ")} fill="none" stroke="#1733A6" strokeWidth="2" />
+      <polyline points={`0,${H} ${pts.join(" ")} ${W},${H}`} fill="#1733A6" opacity="0.08" />
     </svg>
   );
 };
@@ -123,212 +127,167 @@ const AdminConsole = () => {
 
   const series = metrics?.SERIES || [];
 
+  const endpointColumns = [
+    { label: "Path", main: true, cell: (e) => <span className="break-all font-mono text-[15px] font-normal">{e.PATH}</span> },
+    { label: "Calls", right: true, cell: (e) => e.COUNT },
+    { label: "Errors", right: true, cell: (e) => <span className={e.ERRORS ? "font-bold text-bad" : ""}>{e.ERRORS}</span> },
+    { label: "Average", right: true, cell: (e) => <span className="whitespace-nowrap">{e.AVG_MS} ms</span> },
+  ];
+
+  const clientColumns = [
+    { label: "Name", main: true, cell: (c) => c.CLIENT_NAME || c.CLIENT_ID },
+    { label: "Client ID", cell: (c) => <span className="break-all font-mono text-sm">{c.CLIENT_ID}</span> },
+    { label: "Created", cell: (c) => formatDay(c.CREATED_ON) },
+    { label: "Certificates", right: true, cell: (c) => c.CERTIFICATES },
+    { label: "ID cards", right: true, cell: (c) => c.ID_CARDS },
+    { label: "Templates", right: true, cell: (c) => c.TEMPLATES },
+  ];
+
   return (
-    <main className="mx-auto max-w-6xl px-6 py-10">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl text-slate-50">Operations console</h1>
-          <p className="text-sm text-slate-400">
-            Live service health, traffic and database state.
-            {loadedAt && <span className="text-slate-600"> · updated {loadedAt.toLocaleTimeString()}</span>}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-sm">
-          <select
-            value={window_}
-            onChange={(e) => setWindow_(Number(e.target.value))}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-slate-200"
-          >
-            <option value={900}>Last 15 min</option>
-            <option value={3600}>Last hour</option>
-            <option value={21600}>Last 6 hours</option>
-            <option value={86400}>Last 24 hours</option>
-          </select>
-          <button
-            onClick={() => setAuto((a) => !a)}
-            className={`rounded-lg border px-3 py-1.5 ${
-              auto ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300" : "border-slate-700 text-slate-400"
-            }`}
-          >
-            {auto ? "Auto-refresh on" : "Auto-refresh off"}
-          </button>
-          <button onClick={load} className="rounded-lg bg-amber-500 px-4 py-1.5 font-semibold text-slate-950 hover:bg-amber-400">
-            Refresh
-          </button>
-        </div>
-      </div>
+    <>
+      <PageHead
+        title="Console"
+        action={
+          <>
+            <select
+              aria-label="Time range"
+              value={window_}
+              onChange={(e) => setWindow_(Number(e.target.value))}
+              className="min-h-[44px] rounded-md border border-edge bg-white px-3"
+            >
+              <option value={900}>Last 15 minutes</option>
+              <option value={3600}>Last hour</option>
+              <option value={21600}>Last 6 hours</option>
+              <option value={86400}>Last 24 hours</option>
+            </select>
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2">
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="h-5 w-5 accent-brand" />
+              Auto-refresh
+            </label>
+            <Button onClick={load}>Refresh</Button>
+          </>
+        }
+      >
+        Service health, traffic and database.
+        {loadedAt && ` Updated ${loadedAt.toLocaleTimeString()}.`}
+      </PageHead>
 
       {error && <Alert kind="error" title="Couldn't reach the API" onClose={() => setError(null)}>{error}</Alert>}
 
-      {/* component health */}
-      <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Overall</p>
-          <p className="mt-1 flex items-center gap-2 font-display text-2xl capitalize text-slate-100">
-            <span className={`h-2.5 w-2.5 rounded-full ${DOT[health?.STATUS] || "bg-slate-600"}`} />
-            {health?.STATUS || "…"}
-          </p>
-          <p className="mt-0.5 text-xs text-slate-500">API up {fmtDuration(metrics?.UPTIME_SECONDS)}</p>
-        </div>
+      <section aria-label="Health" className="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat
+          label="Overall"
+          status={health?.STATUS || "unknown"}
+          value={<span className="capitalize">{health?.STATUS || "…"}</span>}
+          sub={`API up ${fmtDuration(metrics?.UPTIME_SECONDS)}`}
+        />
         {(health?.CHECKS || []).map((c) => (
-          <div key={c.COMPONENT} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">{c.COMPONENT}</p>
-            <p className="mt-1 flex items-center gap-2 font-display text-2xl text-slate-100">
-              <span className={`h-2.5 w-2.5 rounded-full ${DOT[c.STATUS]}`} />
-              {c.LATENCY_MS} ms
-            </p>
-            <p className="mt-0.5 truncate text-xs text-slate-500" title={c.DETAIL}>{c.DETAIL || c.STATUS}</p>
-          </div>
+          <Stat key={c.COMPONENT} label={COMPONENT[c.COMPONENT] || c.COMPONENT} status={c.STATUS} value={`${c.LATENCY_MS} ms`} sub={c.DETAIL || c.STATUS} />
         ))}
       </section>
 
-      {/* request metrics */}
-      <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Requests" value={metrics?.TOTAL_REQUESTS ?? "—"} sub="in window" />
+      <section aria-label="Requests" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Stat label="Requests" value={metrics?.TOTAL_REQUESTS ?? "—"} sub="In this time range" />
         <Stat
           label="Error rate"
           value={metrics ? `${metrics.ERROR_RATE}%` : "—"}
           sub={`${metrics?.SERVER_ERROR_COUNT ?? 0} server errors`}
-          tone={metrics?.ERROR_RATE > 5 ? "text-rose-300" : "text-emerald-300"}
+          tone={metrics?.ERROR_RATE > 5 ? "text-bad" : ""}
         />
         <Stat label="p95 latency" value={metrics ? `${metrics.P95_MS} ms` : "—"} sub={`p50 ${metrics?.P50_MS ?? "—"} ms`} />
-        <Stat label="Peak latency" value={metrics ? `${metrics.P99_MS} ms` : "—"} sub="p99" />
+        <Stat label="p99 latency" value={metrics ? `${metrics.P99_MS} ms` : "—"} />
       </section>
 
-      <section className="mb-6 grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <h2 className="mb-2 text-sm font-semibold text-slate-200">
-            Traffic <span className="font-normal text-slate-500">· blue = requests, red = errors</span>
-          </h2>
-          {series.length ? <TrafficChart series={series} /> : <p className="py-10 text-center text-sm text-slate-600">No traffic yet</p>}
-        </div>
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <h2 className="mb-2 text-sm font-semibold text-slate-200">
-            Latency <span className="font-normal text-slate-500">· p95 per bucket</span>
-          </h2>
-          {series.length ? <LatencyChart series={series} /> : <p className="py-10 text-center text-sm text-slate-600">No samples yet</p>}
-        </div>
-      </section>
+      <div className="mb-6 grid gap-6 xl:grid-cols-2">
+        <Panel title="Traffic" note="Blue is requests, red is errors.">
+          {series.length ? <TrafficChart series={series} /> : <p className="py-8 text-mute">No traffic yet.</p>}
+        </Panel>
+        <Panel title="Latency" note={`p95 over the same period.${series.length ? ` Peak ${Math.max(...series.map((p) => p.P95_MS))} ms.` : ""}`}>
+          {series.length ? <LatencyChart series={series} /> : <p className="py-8 text-mute">No samples yet.</p>}
+        </Panel>
+      </div>
 
-      {/* database */}
-      <section className="mb-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-200">Database</h2>
-          <div className="flex items-center gap-3 text-xs text-slate-500">
-            <span className="flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${DOT[db?.STATUS] || "bg-slate-600"}`} />
-              {db?.VERSION || db?.STATUS || "…"}
-            </span>
-            {db?.UPTIME_SECONDS != null && <span>uptime {fmtDuration(db.UPTIME_SECONDS)}</span>}
-            {db?.CONNECTIONS != null && <span>{db.CONNECTIONS} connections</span>}
-            {db?.SCHEMA && <span className="font-mono">{db.SCHEMA}</span>}
-          </div>
-        </div>
+      <Panel title="Database" className="mb-6">
+        <p className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-mute">
+          <span className="flex items-center gap-2 break-all">
+            <Dot status={db?.STATUS} />
+            {db?.VERSION || db?.STATUS || "…"}
+          </span>
+          {db?.UPTIME_SECONDS != null && <span>Up {fmtDuration(db.UPTIME_SECONDS)}</span>}
+          {db?.CONNECTIONS != null && <span>{db.CONNECTIONS} connections</span>}
+          {db?.SCHEMA && <span className="font-mono text-sm">{db.SCHEMA}</span>}
+        </p>
         {db?.STATUS === "down" ? (
-          <p className="text-sm text-rose-300">{db.description}</p>
+          <p className="text-bad">{db.description}</p>
         ) : (
           <>
             {db && !db.MIGRATIONS_APPLIED && (
-              <p className="mb-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                Some tables are missing — run the pending migrations in <span className="font-mono">db/migrations/</span>.
-              </p>
+              <Alert kind="warning">
+                Some tables are missing. Run the pending migrations in <span className="font-mono">db/migrations/</span>.
+              </Alert>
             )}
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {(db?.TABLES || []).map((t) => (
-                <div key={t.TABLE} className="flex items-center justify-between rounded-lg border border-slate-800 px-3 py-2">
-                  <span className={`font-mono text-xs ${t.PRESENT ? "text-slate-300" : "text-rose-400 line-through"}`}>
-                    {t.TABLE}
+                <li key={t.TABLE} className="flex flex-wrap items-center justify-between gap-x-3 rounded-md bg-white px-3 py-2">
+                  <span className="break-all font-mono text-sm">{t.TABLE}</span>
+                  <span className={`text-sm ${t.PRESENT ? "text-mute" : "font-bold text-bad"}`}>
+                    {t.PRESENT ? `${t.ROWS} rows, ${t.SIZE_KB} KB` : "Missing"}
                   </span>
-                  <span className="text-xs text-slate-500">
-                    {t.PRESENT ? `${t.ROWS} rows · ${t.SIZE_KB} KB` : "missing"}
-                  </span>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           </>
         )}
-      </section>
+      </Panel>
 
-      {/* endpoints + incidents */}
-      <section className="mb-6 grid gap-4 lg:grid-cols-2">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <h2 className="mb-3 text-sm font-semibold text-slate-200">Busiest endpoints</h2>
+      <div className="mb-10 grid items-start gap-6 xl:grid-cols-2">
+        <section className="min-w-0">
+          <h2 className="mb-2 text-[22px] font-extrabold">Busiest endpoints</h2>
           {metrics?.ENDPOINTS?.length ? (
-            <table className="w-full text-xs">
-              <thead className="text-left uppercase tracking-wide text-slate-500">
-                <tr><th className="pb-2">Path</th><th className="pb-2 text-right">Calls</th><th className="pb-2 text-right">Err</th><th className="pb-2 text-right">Avg</th></tr>
-              </thead>
-              <tbody>
-                {metrics.ENDPOINTS.map((e) => (
-                  <tr key={e.PATH} className="border-t border-slate-800/70">
-                    <td className="py-1.5 font-mono text-slate-300">{e.PATH}</td>
-                    <td className="py-1.5 text-right text-slate-400">{e.COUNT}</td>
-                    <td className={`py-1.5 text-right ${e.ERRORS ? "text-rose-300" : "text-slate-600"}`}>{e.ERRORS}</td>
-                    <td className="py-1.5 text-right text-slate-400">{e.AVG_MS} ms</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          ) : <p className="text-sm text-slate-600">No requests recorded yet.</p>}
-        </div>
-
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-          <h2 className="mb-3 text-sm font-semibold text-slate-200">Incidents &amp; recent errors</h2>
+            <Table columns={endpointColumns} rows={metrics.ENDPOINTS} rowKey={(e) => e.PATH} />
+          ) : (
+            <p className="text-mute">No requests recorded yet.</p>
+          )}
+        </section>
+        <section className="min-w-0">
+          <h2 className="mb-2 text-[22px] font-extrabold">Incidents and errors</h2>
           {metrics?.INCIDENTS?.length > 0 && (
-            <ul className="mb-3 space-y-1.5">
+            <ul className="mb-3 border-t border-line">
               {metrics.INCIDENTS.map((i, n) => (
-                <li key={n} className="flex items-center gap-2 text-xs">
-                  <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[i.STATUS] || "bg-slate-600"}`} />
-                  <span className="text-slate-400">{fmtTime(i.T)}</span>
-                  <span className="capitalize text-slate-200">{i.COMPONENT} {i.STATUS}</span>
-                  <span className="truncate text-slate-600">{i.DETAIL}</span>
+                <li key={n} className="flex flex-wrap items-center gap-x-3 border-b border-line py-2.5">
+                  <Dot status={i.STATUS} />
+                  <span className="text-mute">{fmtTime(i.T)}</span>
+                  <span className="font-semibold capitalize">{i.COMPONENT} {i.STATUS}</span>
+                  <span className="min-w-0 break-words text-mute">{i.DETAIL}</span>
                 </li>
               ))}
             </ul>
           )}
           {metrics?.RECENT_ERRORS?.length ? (
-            <ul className="space-y-1.5">
+            <ul className="border-t border-line">
               {metrics.RECENT_ERRORS.map((e, n) => (
-                <li key={n} className="flex items-center gap-2 text-xs">
-                  <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-rose-300">{e.STATUS}</span>
-                  <span className="text-slate-500">{fmtTime(e.T)}</span>
-                  <span className="font-mono text-slate-300">{e.METHOD} {e.PATH}</span>
+                <li key={n} className="flex flex-wrap items-center gap-x-3 border-b border-line py-2.5">
+                  <Badge tone="bad">{e.STATUS}</Badge>
+                  <span className="text-mute">{fmtTime(e.T)}</span>
+                  <span className="min-w-0 break-all font-mono text-[15px]">{e.METHOD} {e.PATH}</span>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-slate-600">No errors in this window.</p>}
-        </div>
-      </section>
+          ) : (
+            <p className="text-mute">No errors in this time range.</p>
+          )}
+        </section>
+      </div>
 
-      {/* clients */}
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-        <h2 className="mb-3 text-sm font-semibold text-slate-200">Registered clients ({clients.length})</h2>
+      <section>
+        <h2 className="mb-2 text-[22px] font-extrabold">Registered clients</h2>
         {clients.length ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="pb-2">Client</th><th className="pb-2">Name</th><th className="pb-2">Created</th>
-                  <th className="pb-2 text-right">Certificates</th><th className="pb-2 text-right">ID cards</th><th className="pb-2 text-right">Templates</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clients.map((c) => (
-                  <tr key={c.CLIENT_ID} className="border-t border-slate-800/70">
-                    <td className="py-2 font-mono text-slate-200">{c.CLIENT_ID}</td>
-                    <td className="py-2 text-slate-400">{c.CLIENT_NAME}</td>
-                    <td className="py-2 text-slate-500">{(c.CREATED_ON || "").slice(0, 16)}</td>
-                    <td className="py-2 text-right text-slate-300">{c.CERTIFICATES}</td>
-                    <td className="py-2 text-right text-slate-300">{c.ID_CARDS}</td>
-                    <td className="py-2 text-right text-slate-300">{c.TEMPLATES}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : <p className="text-sm text-slate-600">No clients registered yet.</p>}
+          <Table columns={clientColumns} rows={clients} rowKey={(c) => c.CLIENT_ID} />
+        ) : (
+          <Empty title="No clients registered yet" />
+        )}
       </section>
-    </main>
+    </>
   );
 };
 

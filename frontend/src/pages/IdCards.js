@@ -1,41 +1,34 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import Swal from "sweetalert2";
 import api from "../api/client";
-import { showError } from "../api/errors";
+import { confirmAction, errorMessage, showError } from "../api/errors";
+import Alert from "../components/Alert";
+import { Badge, ButtonLink, Empty, Loading, PageHead, Search, Table, TextButton } from "../components/ui";
+import { downloadFile } from "../utils/files";
+import { formatDay } from "../utils/dates";
 
-const swalCfg = { background: "#0f172a", color: "#e2e8f0" };
-
-const STATUS = {
-  VALID: ["Valid", "bg-emerald-500/20 text-emerald-300"],
-  REVOKED: ["Revoked", "bg-rose-500/20 text-rose-300"],
-};
-const NO_RECORD = ["Not verifiable", "bg-slate-700/50 text-slate-400"];
+const STATUS = { VALID: ["Valid", "ok"], REVOKED: ["Revoked", "bad"] };
+const NO_RECORD = ["Not verifiable", "none"];
 
 const IdCards = () => {
   const [cards, setCards] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [query, setQuery] = useState("");
 
   const load = () => {
     api
       .get("/idCards")
-      .then(({ data }) => setCards(data.ID_CARDS || []))
-      .catch(() => setCards([]))
+      .then(({ data }) => {
+        setCards(data.ID_CARDS || []);
+        setError(null);
+      })
+      .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   };
   useEffect(load, []);
 
   const change = async (c, path, title, text, button) => {
-    const confirm = await Swal.fire({
-      icon: "warning",
-      title,
-      text,
-      showCancelButton: true,
-      confirmButtonText: button,
-      confirmButtonColor: path === "/reinstateId" ? "#059669" : "#e11d48",
-      ...swalCfg,
-    });
-    if (!confirm.isConfirmed) return;
+    if (!(await confirmAction({ title, text, button, danger: path !== "/reinstateId" }))) return;
     try {
       await api.post(path, { ID_NAME: c.ID_NAME });
       load();
@@ -54,76 +47,68 @@ const IdCards = () => {
 
   const download = async (name, ext) => {
     try {
-      const res = await api.get("/getId", {
-        params: { ID_NAME: name, EXTENSION: ext },
-        responseType: "blob",
-      });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${name}.${ext === "pdf" ? "pdf" : "png"}`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      Swal.fire({ icon: "error", title: "Download failed", text: "File not found on server.", ...swalCfg });
+      await downloadFile("/getId", `${name}.${ext === "pdf" ? "pdf" : "png"}`, { ID_NAME: name, EXTENSION: ext });
+    } catch (err) {
+      showError(err, "Download failed");
     }
   };
 
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <div className="mb-8 flex items-end justify-between">
-        <div>
-          <h1 className="mb-2 font-display text-3xl text-slate-50">ID cards</h1>
-          <p className="text-sm text-slate-400">Every ID card you've generated.</p>
-        </div>
-        <Link to="/generate-id" className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400">
-          + New ID card
-        </Link>
-      </div>
+  const shown = cards.filter((c) => c.ID_NAME.toLowerCase().includes(query.trim().toLowerCase()));
 
+  const columns = [
+    { label: "Holder", main: true, cell: (c) => c.ID_NAME },
+    { label: "Created", cell: (c) => formatDay(c.CREATED_ON) },
+    {
+      label: "Status",
+      cell: (c) => {
+        const [label, tone] = STATUS[c.STATUS] || NO_RECORD;
+        return <Badge tone={tone}>{label}</Badge>;
+      },
+    },
+    {
+      label: "Actions",
+      actions: true,
+      right: true,
+      cell: (c) => (
+        <span className="flex flex-wrap gap-x-5 lg:justify-end">
+          <TextButton onClick={() => download(c.ID_NAME, "img")}>PNG</TextButton>
+          <TextButton onClick={() => download(c.ID_NAME, "pdf")}>PDF</TextButton>
+          {c.STATUS && (
+            <TextButton tone={c.STATUS === "REVOKED" ? "ok" : "bad"} onClick={() => toggleRevoke(c)}>
+              {c.STATUS === "REVOKED" ? "Reinstate" : "Revoke"}
+            </TextButton>
+          )}
+          <TextButton tone="bad" onClick={() => remove(c)}>Delete</TextButton>
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHead title="ID cards" action={<ButtonLink to="/generate-id">New ID card</ButtonLink>}>
+        Every ID card you have made.
+      </PageHead>
+      {error && <Alert title="Couldn’t load your ID cards">{error}</Alert>}
       {loading ? (
-        <p className="text-slate-500">Loading…</p>
+        <Loading />
       ) : cards.length === 0 ? (
-        <p className="text-slate-500">No ID cards yet — generate one to see it here.</p>
+        !error && (
+          <Empty title="No ID cards yet" action={<ButtonLink to="/generate-id">Make your first one</ButtonLink>}>
+            Cards you make will be listed here.
+          </Empty>
+        )
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-800">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-900/80 text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2">Holder</th>
-                <th className="px-4 py-2">Created</th>
-                <th className="px-4 py-2">Status</th>
-                <th className="px-4 py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {cards.map((c) => {
-                const [label, cls] = STATUS[c.STATUS] || NO_RECORD;
-                return (
-                <tr key={c.ID_NAME} className="border-t border-slate-800/70">
-                  <td className="px-4 py-3 font-medium text-slate-100">{c.ID_NAME}</td>
-                  <td className="px-4 py-3 text-slate-400">{c.CREATED_ON}</td>
-                  <td className="px-4 py-3">
-                    <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs ${cls}`}>{label}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <button onClick={() => download(c.ID_NAME, "img")} className="mr-3 text-amber-400 hover:underline">PNG</button>
-                    <button onClick={() => download(c.ID_NAME, "pdf")} className="mr-3 text-amber-400 hover:underline">PDF</button>
-                    {c.STATUS && (
-                      <button onClick={() => toggleRevoke(c)} className={`mr-3 hover:underline ${c.STATUS === "REVOKED" ? "text-emerald-400" : "text-rose-400"}`}>
-                        {c.STATUS === "REVOKED" ? "Reinstate" : "Revoke"}
-                      </button>
-                    )}
-                    <button onClick={() => remove(c)} className="text-rose-400 hover:underline">Delete</button>
-                  </td>
-                </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <Search label="Search by name" value={query} onChange={setQuery} />
+          {shown.length ? (
+            <Table columns={columns} rows={shown} rowKey={(c) => c.ID_NAME} />
+          ) : (
+            <Empty title={`Nothing matches “${query.trim()}”`} />
+          )}
+        </>
       )}
-    </main>
+    </>
   );
 };
 

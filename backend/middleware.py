@@ -4,8 +4,9 @@ Auth middleware — protected vs unprotected routes, JWT-based.
 @require_client — valid JWT with role=client; g.client_id = sub. Admin tokens
                   are rejected with 403: admins manage clients but do not own
                   certificates (CLIENT_ID is a foreign key to CLIENT_DETAILS).
-@require_admin  — valid JWT with role=admin, or the bootstrap ADMIN_TOKEN
-                  from .env (so the first admin/client can be registered).
+@require_admin  — platform operators only: an account in PLATFORM_ADMIN_EMAILS
+                  signed in with Google, a /loginAdmin JWT, or the bootstrap
+                  ADMIN_TOKEN. An organisation's own admins are not operators.
 
 Tokens are read from "Authorization: Bearer <jwt>" or the legacy "x-token"
 header, so the existing frontend keeps working.
@@ -18,7 +19,7 @@ from flask import request, jsonify, g
 import jwt as pyjwt
 
 from auth_jwt import decode_token
-from config import admin_token
+from config import admin_token, platform_admins
 from tenancy import ROLE_RANK
 
 logging.basicConfig(
@@ -113,6 +114,14 @@ def require_client(f):
     return wrapper
 
 
+def is_platform_admin(claims):
+    """An organisation "admin" also has role=admin, so tenant tokens are judged by
+    their Google-verified email. Password accounts never prove they own theirs."""
+    if claims.get("org"):
+        return (claims.get("verified_email") or "").lower() in platform_admins
+    return claims.get("role") == "admin"
+
+
 def require_admin(f):
     @wraps(f)
     def wrapper(*args, **kwargs):
@@ -124,9 +133,10 @@ def require_admin(f):
         if token:
             try:
                 claims = decode_token(token)
-                if claims.get("role") == "admin":
+                if is_platform_admin(claims):
                     g.client_id, g.role = claims["sub"], "admin"
                     return f(*args, **kwargs)
+                return _reject("Only the platform owner can open this.", 403)
             except pyjwt.InvalidTokenError:
                 pass
         logging.info("Admin role required. Token not verified.")
