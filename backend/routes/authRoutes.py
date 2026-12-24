@@ -22,8 +22,8 @@ from flask import Blueprint, request, jsonify, g
 import tenancy
 import oauth_google
 from tenancy import TenancyError
-from auth_jwt import issue_token
-from middleware import require_member
+from auth_jwt import decode_token, issue_token
+from middleware import is_platform_admin, require_member
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -32,7 +32,7 @@ logging.basicConfig(
 auth_bp = Blueprint("auth", __name__)
 
 
-def _token_for(user):
+def _token_for(user, verified_email=None):
     """One place that decides what a session token carries."""
     return issue_token(
         user["USER_ID"],
@@ -43,15 +43,18 @@ def _token_for(user):
         org_slug=user.get("ORG_SLUG"),
         plan=user.get("PLAN"),
         email=user["EMAIL"],
+        verified_email=verified_email,
     )
 
 
-def _session_payload(user):
+def _session_payload(user, verified_email=None):
+    token = _token_for(user, verified_email)
     return {
-        "access_token": _token_for(user),
+        "access_token": token,
         "USER": {
             "USER_ID": user["USER_ID"], "EMAIL": user["EMAIL"],
             "FULL_NAME": user.get("FULL_NAME"), "ROLE": user["ROLE"],
+            "PLATFORM_ADMIN": is_platform_admin(decode_token(token)),
         },
         "ORGANISATION": {
             "ORG_ID": user["ORG_ID"], "NAME": user.get("ORG_NAME"),
@@ -93,7 +96,7 @@ def google_signin():
         logging.error("Google sign-in failed for %s: %s", identity.get("email"), e)
         return jsonify({"description": "Could not complete Google sign-in."}), 503
 
-    payload = _session_payload(user)
+    payload = _session_payload(user, verified_email=identity["email"])
     payload["OUTCOME"] = outcome
     return jsonify(payload), (201 if outcome == "created" else 200)
 

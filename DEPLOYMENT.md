@@ -81,6 +81,10 @@ local files are just a render cache. Free instances sleep after idle (first requ
    The Google button appears automatically — the sign-in page asks
    `/auth/config` whether it is configured.
 
+**Console access.** `PLATFORM_ADMIN_EMAILS` lists the Google accounts that may
+open the Console, which covers every organisation. Being an "admin" of one
+organisation is not enough. Sign in again after changing it.
+
 **Work-email policy.** `REQUIRE_WORK_EMAIL=true` (default) stops consumer
 addresses from creating organisations, which keeps one tenant per company.
 An organisation claims its owner's domain, so colleagues signing in later join

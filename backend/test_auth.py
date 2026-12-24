@@ -43,7 +43,42 @@ def test_middleware_roles():
         assert tc.get("/c").status_code == 401
         assert tc.get("/c", headers={"x-token": client_tok}).status_code == 200
         assert tc.get("/c", headers={"Authorization": "Bearer " + client_tok}).status_code == 200
-        assert tc.get("/a", headers={"x-token": client_tok}).status_code == 401
+        assert tc.get("/a", headers={"x-token": client_tok}).status_code == 403
         assert tc.get("/a", headers={"x-token": admin_tok}).status_code == 200
         # admins are not clients: clear 403 instead of a DB foreign-key error
         assert tc.get("/c", headers={"x-token": admin_tok}).status_code == 403
+
+
+def test_console_is_only_for_platform_admins(monkeypatch):
+    import main
+    import middleware
+
+    monkeypatch.setattr(middleware, "platform_admins", {"boss@example.com"})
+    monkeypatch.setitem(main.app.view_functions, "admin.clients", middleware.require_admin(lambda: "ok"))
+    tc = main.app.test_client()
+
+    def status(**claims):
+        token = issue_token("u1", org="org-1", **claims)
+        return tc.get("/admin/clients", headers={"Authorization": "Bearer " + token}).status_code
+
+    assert status(role="admin", email="someone@example.com", verified_email="someone@example.com") == 403
+    assert status(role="owner") == 403
+    # a password account claiming the operator's address has not proved it
+    assert status(role="admin", email="boss@example.com") == 403
+    assert status(role="owner", verified_email="Boss@example.com") == 200
+
+
+def test_only_google_sign_in_grants_the_console(monkeypatch):
+    import main
+    import middleware
+    import oauth_google
+    import tenancy
+
+    user = {"USER_ID": "u1", "ORG_ID": "org-1", "EMAIL": "boss@example.com", "ROLE": "owner"}
+    monkeypatch.setattr(middleware, "platform_admins", {"boss@example.com"})
+    monkeypatch.setattr(tenancy, "authenticate", lambda *a: user)
+    monkeypatch.setattr(tenancy, "sign_in_with_google", lambda *a, **k: (user, "signed_in"))
+    monkeypatch.setattr(oauth_google, "verify_id_token", lambda c: {"email": "boss@example.com"})
+    tc = main.app.test_client()
+    assert tc.post("/auth/google", json={}).get_json()["USER"]["PLATFORM_ADMIN"] is True
+    assert tc.post("/auth/login", json={}).get_json()["USER"]["PLATFORM_ADMIN"] is False
