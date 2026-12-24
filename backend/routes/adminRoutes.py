@@ -59,11 +59,20 @@ def _probe_mysql():
 
 
 def _probe_storage():
+    """
+    Read a key that doesn't exist, the way real files are read: "no such key"
+    proves the bucket answers. HeadBucket fails if S3_ENDPOINT_URL includes the
+    bucket name, although files work.
+    """
     if not bucket:
         raise RuntimeError("BUCKET not configured")
     from awsS3 import _client
 
-    _client().head_bucket(Bucket=bucket)
+    client = _client()
+    try:
+        client.get_object(Bucket=bucket, Key="health-check")
+    except client.exceptions.NoSuchKey:
+        pass
     return "bucket '{}' reachable".format(bucket)
 
 
