@@ -32,7 +32,7 @@ Even a lazy one-line request must produce an elegant, print-worthy certificate.
 
 HARD LAYOUT RULES (violations are rejected):
 - Canvas: landscape 1600x1130 unless the user asks otherwise.
-- NEVER set "x" on centered text — omit x and it centers on the canvas. Only use x with align left/right.
+- Omit "x" on centered text so it centers on the canvas. The one exception is signature text: its x MUST be the middle of its signature line, or the name prints away from the line.
 - Every text containing a {PLACEHOLDER} must set maxWidth (<= 1300 on a 1600 canvas).
 - Keep >= 50px vertical gap between text baselines; nothing within 60px of the canvas edge except borders.
 - {RECIPIENT_NAME} is required and must be the largest text (size 84-100, lora-bold).

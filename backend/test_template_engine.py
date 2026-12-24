@@ -16,7 +16,7 @@ from PIL import Image
 from routes import templateRoutes
 from templateEngine.schema import validate_template
 from templateEngine.renderer import render_template, extract_placeholders, layout_report
-from templateEngine.verify_qr import _occupied, with_verify_qr
+from templateEngine.finishing import _occupied, finish_template, with_verify_qr
 from aiDesigner.agent import design_template, MAX_ATTEMPTS
 
 PRESET = os.path.join(os.path.dirname(__file__), "templateEngine", "presets", "default_certificate.json")
@@ -148,6 +148,35 @@ def test_preview_shows_the_qr_a_design_lacks(template, monkeypatch):
     with app.test_request_context(method="POST", json={"TEMPLATE": without_qr(template)}):
         assert inspect.unwrap(templateRoutes.preview)().status_code == 200
     assert drawn[0][0]["elements"][-1]["type"] == "qr" and "VERIFY_URL" in drawn[0][1]
+
+
+# ---------- signature ----------
+
+def signature(template):
+    return next(e for e in template["elements"] if "{SIGNATORY_NAME}" in e.get("text", ""))
+
+
+def test_signatory_centred_on_the_page_moves_under_its_line(template):
+    del signature(template)["x"]
+    signature(template)["maxWidth"] = 1300
+    finished = finish_template(template)
+    assert signature(finished)["x"] == 1225
+    assert validate_template(finished)[0]
+    assert "x" not in signature(template)
+
+
+@pytest.mark.parametrize("change", [
+    {"x": 1225}, {"x": 1100}, {"x": 200, "align": "left"}, {"x": 300, "y": 700},
+])
+def test_signatory_already_placed_stays_put(template, change):
+    signature(template).update(change)
+    assert signature(finish_template(template)) == signature(template)
+
+
+def test_signatory_takes_the_nearest_of_two_lines(template):
+    template["elements"].append({"type": "line", "x1": 100, "y1": 950, "x2": 400, "y2": 950})
+    signature(template)["x"] = 450
+    assert signature(finish_template(template))["x"] == 250
 
 
 # ---------- server files ----------

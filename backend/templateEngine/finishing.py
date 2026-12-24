@@ -1,7 +1,10 @@
 """
-Every certificate must be checkable by scanning it, so a design without a
-{VERIFY_URL} QR gets one in the emptiest corner. Applied when a design is shown
-or printed, never stored, so designs saved earlier are covered too.
+Finishing touches applied when a design is shown or printed, never stored, so
+designs saved earlier are covered too:
+
+- a signatory printed away from its signature line moves under that line
+- a design without a {VERIFY_URL} QR gets one in the emptiest corner, because
+  every certificate must be checkable by scanning it
 """
 
 import math
@@ -74,6 +77,37 @@ def _place(template):
         if not covered:
             break
     return best[1:]
+
+
+def _signature_line(el, template):
+    """The line this centred signatory text sits just below but not under, if any."""
+    if el["type"] != "text" or "{SIGNATORY_" not in el["text"] or el.get("align", "center") != "center":
+        return None
+    x = el.get("x", template["canvas"]["width"] // 2)
+    above = [
+        line for line in template["elements"]
+        if line["type"] == "line" and line["y1"] == line["y2"] and 0 <= el["y"] - line["y1"] <= 3 * el["size"]
+    ]
+    if any(min(l["x1"], l["x2"]) <= x <= max(l["x1"], l["x2"]) for l in above):
+        return None
+    return min(above, key=lambda l: abs((l["x1"] + l["x2"]) / 2 - x), default=None)
+
+
+def with_signature_under_line(template):
+    w = template["canvas"]["width"]
+    elements = []
+    for el in template["elements"]:
+        line = _signature_line(el, template)
+        if line:
+            x = (line["x1"] + line["x2"]) // 2
+            room = max(20, 2 * min(x, w - x) - w // 10)
+            el = {**el, "x": x, "maxWidth": min(el.get("maxWidth", room), room)}
+        elements.append(el)
+    return {**template, "elements": elements}
+
+
+def finish_template(template):
+    return with_verify_qr(with_signature_under_line(template))
 
 
 def with_verify_qr(template):
