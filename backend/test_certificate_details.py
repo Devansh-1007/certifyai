@@ -159,3 +159,11 @@ def test_missing_or_outside_file_is_not_found(issued, monkeypatch, tmp_path):
 def test_event_is_not_recorded_when_the_design_does_not_print_one():
     template = {"elements": [{"type": "text", "text": "{RECIPIENT_NAME}"}]}
     assert "EVENT_NAME" not in certificates.complete_details(template, {}, "Acme Inc")
+
+
+def test_design_without_a_qr_prints_the_signed_link(issued):
+    records, drawn = issued
+    design = certificates.default_template()
+    design["elements"] = [e for e in design["elements"] if e["type"] != "qr"]
+    jobs._render_job("org-1", 1, [{"RECIPIENT_NAME": "Asha Rao"}], design, "RECIPIENT_NAME")
+    assert drawn[0]["VERIFY_URL"].endswith("/verify/" + records[0]["CERT_UID"])

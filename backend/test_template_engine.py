@@ -16,6 +16,7 @@ from PIL import Image
 from routes import templateRoutes
 from templateEngine.schema import validate_template
 from templateEngine.renderer import render_template, extract_placeholders, layout_report
+from templateEngine.verify_qr import _occupied, with_verify_qr
 from aiDesigner.agent import design_template, MAX_ATTEMPTS
 
 PRESET = os.path.join(os.path.dirname(__file__), "templateEngine", "presets", "default_certificate.json")
@@ -94,6 +95,59 @@ def test_layout_report_flags_overlap(template):
     bad = copy.deepcopy(template)
     bad["elements"][4]["y"] = bad["elements"][5]["y"]  # collide presented-to with recipient
     assert layout_report(bad)
+
+
+# ---------- verification QR ----------
+
+def without_qr(template):
+    return {**template, "elements": [e for e in template["elements"] if e["type"] != "qr"]}
+
+
+def test_design_with_a_verify_qr_is_untouched(template):
+    assert with_verify_qr(template) is template
+
+
+def test_qr_is_added_where_the_built_in_design_has_it(template):
+    bare = without_qr(template)
+    added = with_verify_qr(bare)
+    qr = added["elements"][-1]
+    assert qr["data"] == "{VERIFY_URL}"
+    assert abs(qr["x"] - 120) < 5 and abs(qr["y"] - 870) < 5
+    assert validate_template(added)[0]
+    assert all(e["type"] != "qr" for e in bare["elements"])
+
+
+def test_a_qr_with_other_data_does_not_count(template):
+    template["elements"][-1]["data"] = "https://example.com"
+    assert with_verify_qr(template)["elements"][-1]["data"] == "{VERIFY_URL}"
+
+
+@pytest.mark.parametrize("size", [(1600, 1130), (1130, 1600), (800, 600), (300, 200)])
+def test_qr_stays_on_the_canvas_and_off_the_content(size):
+    w, h = size
+    text = {"type": "text", "y": h * 3 // 4, "size": max(8, h // 30), "align": "left", "x": w // 20, "maxWidth": w // 3}
+    design = {
+        "name": "Busy corner",
+        "canvas": {"width": w, "height": h},
+        "elements": [
+            {"type": "rect", "x": 4, "y": 4, "width": w - 8, "height": h - 8, "outline": [0, 0, 0]},
+            {**text, "text": "{SIGNATORY_NAME}"},
+        ],
+    }
+    qr = with_verify_qr(design)["elements"][-1]
+    assert validate_template(with_verify_qr(design))[0]
+    for x1, y1, x2, y2 in _occupied(design):
+        assert qr["x"] >= x2 or qr["x"] + qr["size"] <= x1 or qr["y"] >= y2 or qr["y"] + qr["size"] <= y1
+
+
+def test_preview_shows_the_qr_a_design_lacks(template, monkeypatch):
+    drawn = []
+    monkeypatch.setattr(templateRoutes, "render_template",
+                        lambda t, d: drawn.append((t, d)) or Image.new("RGB", (9, 9)))
+    app = Flask(__name__)
+    with app.test_request_context(method="POST", json={"TEMPLATE": without_qr(template)}):
+        assert inspect.unwrap(templateRoutes.preview)().status_code == 200
+    assert drawn[0][0]["elements"][-1]["type"] == "qr" and "VERIFY_URL" in drawn[0][1]
 
 
 # ---------- server files ----------

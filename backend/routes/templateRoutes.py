@@ -16,7 +16,7 @@ from flask import Blueprint, request, jsonify, g
 
 from middleware import require_member
 from dataHandling import configureMySQL
-from templateEngine import validate_template, render_template, extract_placeholders
+from templateEngine import validate_template, render_template, extract_placeholders, with_verify_qr
 from aiDesigner import design_template
 from aiDesigner.llm import RateLimited
 
@@ -76,6 +76,7 @@ def preview():
     if not ok:
         return jsonify({"status": "Error", "ERRORS": errors}), 400
 
+    template = with_verify_qr(template)
     values = data.get("DATA") or {}
     for name in extract_placeholders(template):
         values.setdefault(name, "[" + name + "]")
@@ -132,7 +133,7 @@ def list_templates():
     return jsonify({
         "status": "Success",
         "TEMPLATES": [
-            {"TEMPLATE_NAME": r[0], "TEMPLATE": json.loads(r[1]), "UPDATED_ON": str(r[2])}
+            {"TEMPLATE_NAME": r[0], "TEMPLATE": with_verify_qr(json.loads(r[1])), "UPDATED_ON": str(r[2])}
             for r in rows
         ],
     })
