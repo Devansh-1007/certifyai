@@ -8,7 +8,7 @@ from flasgger import swag_from
 from config import bucket, allIdImgPath, allIdPdfPath
 from middleware import require_member
 from models import Client, IdCard
-from idCard import generateID
+from idCard import file_key, generateID
 from awsS3 import downloadFile
 from authentication import verify_ID
 from dataHandling import getIDInfo, insertId, getAllFile
@@ -38,8 +38,8 @@ def generateId():
                 "ID_DETAILS": {
                     "ID_NAME": ID_NAME,
                     "CREATED_BY": CURRENT_CLIENT,
-                    "IMAGE_URL": getIDInfo("ID_IMG_PATH", ID_NAME, "ID_DETAILS"),
-                    "PDF_URL": getIDInfo("ID_PDF_PATH", ID_NAME, "ID_DETAILS"),
+                    "IMAGE_URL": getIDInfo("ID_IMG_PATH", ID_NAME, "ID_DETAILS", CURRENT_CLIENT),
+                    "PDF_URL": getIDInfo("ID_PDF_PATH", ID_NAME, "ID_DETAILS", CURRENT_CLIENT),
                 },
             }
             logging.info("Id already exists for CLIENT_ID: %s", CURRENT_CLIENT)
@@ -71,21 +71,22 @@ def getId():
     EXTENSION = request.args.get("EXTENSION")
     CURRENT_CLIENT = g.client_id
     try:
+        key = file_key(ID_NAME)
         if EXTENSION == "pdf":
-            downloadFile(bucket, allIdPdfPath + "/" + CURRENT_CLIENT, str(ID_NAME) + ".pdf")
-            file = allIdPdfPath + "/" + CURRENT_CLIENT + "/" + ID_NAME + ".pdf"
+            downloadFile(bucket, allIdPdfPath + "/" + CURRENT_CLIENT, key + ".pdf")
+            file = allIdPdfPath + "/" + CURRENT_CLIENT + "/" + key + ".pdf"
             logging.info("File retrieved: %s", file)
             return send_file(file, mimetype="application/pdf")
         elif EXTENSION == "img":
-            downloadFile(bucket, allIdImgPath + "/" + CURRENT_CLIENT, str(ID_NAME) + ".png")
-            file = allIdImgPath + "/" + CURRENT_CLIENT + "/" + ID_NAME + ".png"
+            downloadFile(bucket, allIdImgPath + "/" + CURRENT_CLIENT, key + ".png")
+            file = allIdImgPath + "/" + CURRENT_CLIENT + "/" + key + ".png"
             logging.info("File retrieved: %s", file)
             return send_file(file, mimetype="image/png")
         logging.warning("Invalid extension or filename: %s, %s", EXTENSION, ID_NAME)
         return "Invalid extension or filename"
     except Exception as e:
         logging.error("An error occurred while retrieving file: %s", str(e))
-        return "File Not Found"
+        return "File Not Found", 404
 
 
 @id_bp.route("/idCards", methods=["GET"])
