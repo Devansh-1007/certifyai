@@ -7,7 +7,6 @@ import os
 import json
 import base64
 import logging
-import datetime
 
 from flask import jsonify
 from img2pdf import convert
@@ -30,7 +29,7 @@ def generateID(ID_NAME, CLIENT_ID, ISSUER, ORG_NAME=None):
         with open(_PRESET) as f:
             template = json.load(f)
 
-        issue_date = datetime.date.today().strftime("%d %B %Y")
+        issue_date = verification.today()
         uid, _ = verification.create_record(
             CLIENT_ID, ID_NAME, None, issue_date, prefix=verification.ID_CARD_PREFIX,
         )
