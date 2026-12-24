@@ -7,9 +7,13 @@ The agent tests use a fake LLM — no API key or network needed.
 import os
 import json
 import copy
+import inspect
 
 import pytest
+from flask import Flask, g
+from PIL import Image
 
+from routes import templateRoutes
 from templateEngine.schema import validate_template
 from templateEngine.renderer import render_template, extract_placeholders, layout_report
 from aiDesigner.agent import design_template, MAX_ATTEMPTS
@@ -90,6 +94,32 @@ def test_layout_report_flags_overlap(template):
     bad = copy.deepcopy(template)
     bad["elements"][4]["y"] = bad["elements"][5]["y"]  # collide presented-to with recipient
     assert layout_report(bad)
+
+
+# ---------- server files ----------
+
+@pytest.fixture(params=["background", "element"])
+def design_with_server_file(request, template, tmp_path):
+    path = str(tmp_path / "other-organisation.png")
+    Image.new("RGB", (400, 400), (1, 2, 3)).save(path)
+    if request.param == "background":
+        template["canvas"]["backgroundImage"] = path
+    else:
+        template["elements"].append({"type": "image", "path": path, "x": 0, "y": 0})
+    return template
+
+
+@pytest.mark.parametrize("route", [templateRoutes.preview, templateRoutes.save])
+def test_design_naming_a_server_file_is_rejected(design_with_server_file, route):
+    app = Flask(__name__)
+    with app.test_request_context(method="POST", json={"TEMPLATE": design_with_server_file}):
+        g.client_id = g.org_id = "org-1"
+        assert app.make_response(inspect.unwrap(route)()).status_code == 400
+
+
+def test_saved_design_cannot_draw_a_server_file(design_with_server_file, data):
+    drawn = render_template(design_with_server_file, data)
+    assert (1, 2, 3) not in {color for _, color in drawn.getcolors(maxcolors=1 << 24)}
 
 
 # ---------- agent loop (fake LLM, no network) ----------

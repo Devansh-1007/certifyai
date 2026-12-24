@@ -38,7 +38,6 @@ TEMPLATE_SCHEMA = {
                 "width": {"type": "integer", "minimum": 200, "maximum": 4000},
                 "height": {"type": "integer", "minimum": 200, "maximum": 4000},
                 "backgroundColor": COLOR,
-                "backgroundImage": {"type": "string"},
             },
         },
         "elements": {
@@ -50,7 +49,7 @@ TEMPLATE_SCHEMA = {
                 "required": ["type"],
                 "properties": {
                     "id": {"type": "string"},
-                    "type": {"enum": ["text", "rect", "line", "image", "qr"]},
+                    "type": {"enum": ["text", "rect", "line", "qr"]},
                 },
                 "allOf": [
                     {
@@ -96,19 +95,6 @@ TEMPLATE_SCHEMA = {
                                 "y2": {"type": "integer"},
                                 "color": COLOR,
                                 "width": {"type": "integer", "minimum": 1, "maximum": 40},
-                            },
-                        },
-                    },
-                    {
-                        "if": {"properties": {"type": {"const": "image"}}},
-                        "then": {
-                            "required": ["path", "x", "y"],
-                            "properties": {
-                                "path": {"type": "string"},
-                                "x": {"type": "integer"},
-                                "y": {"type": "integer"},
-                                "width": {"type": "integer", "minimum": 1},
-                                "height": {"type": "integer", "minimum": 1},
                             },
                         },
                     },
@@ -198,10 +184,8 @@ def validate_template(template):
             for k in ("y1", "y2"):
                 if not (0 <= el[k] <= h):
                     errors.append("{}: {}={} outside canvas height {}".format(tag, k, el[k], h))
-        elif t in ("image", "qr"):
-            ew = el.get("width", el.get("size", 0))
-            eh = el.get("height", el.get("size", 0))
-            if el["x"] < 0 or el["y"] < 0 or el["x"] + ew > w or el["y"] + eh > h:
+        elif t == "qr":
+            if el["x"] < 0 or el["y"] < 0 or el["x"] + el["size"] > w or el["y"] + el["size"] > h:
                 errors.append("{}: {} exceeds canvas bounds ({}x{})".format(tag, t, w, h))
 
     return (len(errors) == 0), errors
