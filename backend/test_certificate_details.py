@@ -11,12 +11,19 @@ from flask import Flask, g
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import certificates
+import idCard
 import tenancy
 import verification
 from bulk import jobs
 from routes import certificateRoutes
 
-TODAY = datetime.date.today().strftime("%d %B %Y")
+TODAY = "25 December 2026"
+
+
+class JustAfterMidnightInIndia(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 24, 18, 31, tzinfo=datetime.timezone.utc).astimezone(tz)
 
 
 class FakeDB:
@@ -49,6 +56,7 @@ def issued(monkeypatch, tmp_path):
         return render_template(template, data)
 
     monkeypatch.setattr(verification, "configureMySQL", lambda: db)
+    monkeypatch.setattr(verification.datetime, "datetime", JustAfterMidnightInIndia)
     monkeypatch.setattr(tenancy, "get_organisation", lambda org_id: {"NAME": "Acme Inc"})
     monkeypatch.setattr(certificates, "render_template", render)
     monkeypatch.setattr(certificates, "allCertImgPath", str(tmp_path / "img"))
@@ -68,6 +76,15 @@ def issue_single(details):
         g.client_id = g.org_id = "org-1"
         response = inspect.unwrap(certificateRoutes.generatecert)()
         assert response.json["status"] == "Success"
+
+
+def download(uid):
+    app = Flask(__name__)
+    with app.test_request_context(query_string={"CERT_UID": uid, "EXTENSION": "img"}):
+        g.client_id = g.org_id = "org-1"
+        response = app.make_response(inspect.unwrap(certificateRoutes.getCert)())
+        response.direct_passthrough = False
+        return response.status_code, response.get_data()
 
 
 def issue_bulk(details):
@@ -99,6 +116,44 @@ def test_given_details_are_kept(issued, issue):
     assert details.items() <= drawn[0].items()
     assert records[0]["EVENT_NAME"] == "Hackathon"
     assert records[0]["ISSUE_DATE"] == "01 May 2026"
+
+
+def test_id_card_is_dated_in_india_time(issued, monkeypatch, tmp_path):
+    records, _ = issued
+    monkeypatch.setattr(idCard, "allIdImgPath", str(tmp_path))
+    monkeypatch.setattr(idCard, "allIdPdfPath", str(tmp_path))
+    monkeypatch.setattr(idCard, "upload_file", lambda *a: None)
+    monkeypatch.setattr(idCard, "getSignedUrl", lambda *a: "signed")
+    with Flask(__name__).app_context():
+        idCard.generateID("Asha Rao", "org-1", "Acme Inc")
+    assert records[0]["ISSUE_DATE"] == TODAY
+
+
+def test_same_name_in_a_batch_gets_separate_files_that_download_by_id(issued, monkeypatch, tmp_path):
+    records, _ = issued
+    bundled = []
+    monkeypatch.setattr(jobs, "_bundle", lambda client, job, outputs: bundled.extend(outputs))
+    monkeypatch.setattr(certificateRoutes, "allCertImgPath", str(tmp_path / "img"))
+    monkeypatch.setattr(certificateRoutes, "allCertPdfPath", str(tmp_path / "pdf"))
+    monkeypatch.setattr(certificateRoutes, "downloadFile", lambda *a: False)
+    rows = [{"RECIPIENT_NAME": "Asha Rao", "EVENT_NAME": e} for e in ("Hackathon", "Quiz")]
+    uids = ["-first_", "_second-"]
+    monkeypatch.setattr(verification, "new_uid", lambda prefix="": uids.pop(0))
+    jobs._render_job("org-1", 1, rows, certificates.default_template(), "RECIPIENT_NAME")
+
+    images = [open(path, "rb").read() for name, path in bundled if name.endswith(".png")]
+    assert len(images) == 2 and images[0] != images[1]
+    assert [download(r["CERT_UID"])[1] for r in records] == images
+
+
+def test_missing_or_outside_file_is_not_found(issued, monkeypatch, tmp_path):
+    monkeypatch.setattr(certificateRoutes, "allCertImgPath", str(tmp_path / "img"))
+    monkeypatch.setattr(certificateRoutes, "downloadFile", lambda *a: False)
+    for org in ("org-1", "org-2"):
+        (tmp_path / "img" / org).mkdir(parents=True)
+    (tmp_path / "img" / "org-2" / "secret.png").write_bytes(b"other organisation")
+    assert download("missing")[0] == 404
+    assert download("../org-2/secret")[0] == 404
 
 
 def test_event_is_not_recorded_when_the_design_does_not_print_one():

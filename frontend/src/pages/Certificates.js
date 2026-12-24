@@ -24,16 +24,16 @@ const Certificates = () => {
   };
   useEffect(load, []);
 
-  const download = async (name, ext) => {
+  const download = async (c, ext) => {
     try {
       const res = await api.get("/getCertificate", {
-        params: { CERTIFICATE_NAME: name, EXTENSION: ext },
+        params: { CERT_UID: c.CERT_UID, EXTENSION: ext },
         responseType: "blob",
       });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `${name}.${ext === "pdf" ? "pdf" : "png"}`;
+      a.download = `${c.RECIPIENT_NAME}.${ext === "pdf" ? "pdf" : "png"}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -100,8 +100,8 @@ const Certificates = () => {
                       <a href={`/verify/${c.CERT_UID}`} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
                         Verify
                       </a>
-                      <button onClick={() => download(c.RECIPIENT_NAME, "img")} className="text-amber-400 hover:underline">PNG</button>
-                      <button onClick={() => download(c.RECIPIENT_NAME, "pdf")} className="text-amber-400 hover:underline">PDF</button>
+                      <button onClick={() => download(c, "img")} className="text-amber-400 hover:underline">PNG</button>
+                      <button onClick={() => download(c, "pdf")} className="text-amber-400 hover:underline">PDF</button>
                       <button onClick={() => toggleRevoke(c)} className={c.STATUS === "REVOKED" ? "text-emerald-400 hover:underline" : "text-rose-400 hover:underline"}>
                         {c.STATUS === "REVOKED" ? "Reinstate" : "Revoke"}
                       </button>

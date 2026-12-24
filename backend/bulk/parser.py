@@ -397,7 +397,7 @@ def detect_anomalies(rows, name_field, required_fields=None):
             anomalies.append(_finding(
                 i, name_field, "duplicate_exact", "high",
                 cleaned, None,
-                "Duplicate of row {} — will overwrite unless renamed.".format(seen[key] + 1),
+                "Same name as row {} — both will get a certificate.".format(seen[key] + 1),
                 duplicate_of=seen[key],
             ))
         else:
