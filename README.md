@@ -1,4 +1,4 @@
-# CertifyAI — Certificate Generator
+![CertifyAI: describe a certificate in plain English and an LLM agent designs it. A sample certificate with a QR code, marked verified.](frontend/public/og.png)
 
 Full-stack platform that generates branded certificates and ID cards at scale — with an
 **AI agent that designs certificate templates from plain-English descriptions**.
