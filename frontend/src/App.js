@@ -1,6 +1,7 @@
-import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import AppShell from "./components/AppShell";
+import PageTitle from "./components/PageTitle";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -14,6 +15,7 @@ import Certificates from "./pages/Certificates";
 import Templates from "./pages/Templates";
 import TemplateDesigner from "./pages/TemplateDesigner";
 import AdminConsole from "./pages/AdminConsole";
+import NotFound from "./pages/NotFound";
 import Signup from "./pages/Signup";
 import Team from "./pages/Team";
 import Verify from "./pages/Verify";
@@ -21,6 +23,7 @@ import Verify from "./pages/Verify";
 const App = () => (
   <AuthProvider>
     <BrowserRouter>
+      <PageTitle />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
@@ -39,7 +42,7 @@ const App = () => (
           <Route path="/team" element={<ProtectedRoute adminOnly><Team /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute consoleOnly><AdminConsole /></ProtectedRoute>} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
   </AuthProvider>

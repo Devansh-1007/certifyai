@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Logo, Rosette } from "../components/Brand";
 import Icon from "../components/Icon";
 import PublicHeader from "../components/PublicHeader";
@@ -32,6 +32,7 @@ const DESIGNS = [
 ];
 
 const H2 = "text-3xl font-extrabold leading-[1.1] tracking-tight sm:text-[42px]";
+const FOOTER_LINK = "inline-flex min-h-[44px] items-center font-semibold underline-offset-4 hover:underline";
 
 const Home = () => {
   const { isAuthed } = useAuth();
@@ -193,7 +194,18 @@ const Home = () => {
       <footer className="bg-soft">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-7 sm:px-6">
           <Logo />
-          <p className="text-[15px] text-mute">Names and certificates on this page are examples.</p>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-6">
+            <a href="#check" className={FOOTER_LINK}>Check a certificate</a>
+            {isAuthed ? (
+              <Link to="/dashboard" className={FOOTER_LINK}>Dashboard</Link>
+            ) : (
+              <>
+                <Link to="/login" className={FOOTER_LINK}>Sign in</Link>
+                <Link to="/signup" className={FOOTER_LINK}>Start free</Link>
+              </>
+            )}
+          </nav>
+          <p className="w-full text-[15px] text-mute">Names and certificates on this page are examples.</p>
         </div>
       </footer>
     </div>
