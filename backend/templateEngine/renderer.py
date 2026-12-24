@@ -97,22 +97,16 @@ def _draw_qr(image, el, data):
     image.paste(qr_img, (el["x"], el["y"]))
 
 
-def render_template(template, data, assets_dir=None):
+def render_template(template, data):
     """
     Render a validated template with `data` (placeholder name -> value).
-    Returns a PIL RGB Image. Raises KeyError for missing placeholder values,
-    OSError for missing image assets.
+    Returns a PIL RGB Image. Raises KeyError for missing placeholder values.
+    Designs come from users, so nothing in them may name a file to open.
     """
     canvas = template["canvas"]
     w, h = canvas["width"], canvas["height"]
 
-    if canvas.get("backgroundImage"):
-        path = canvas["backgroundImage"]
-        if assets_dir and not os.path.isabs(path):
-            path = os.path.join(assets_dir, path)
-        image = Image.open(path).convert("RGB").resize((w, h))
-    else:
-        image = Image.new("RGB", (w, h), _color(canvas.get("backgroundColor"), (255, 255, 255)))
+    image = Image.new("RGB", (w, h), _color(canvas.get("backgroundColor"), (255, 255, 255)))
 
     draw = ImageDraw.Draw(image)
 
@@ -133,14 +127,6 @@ def render_template(template, data, assets_dir=None):
                 fill=_color(el.get("color")),
                 width=el.get("width", 2),
             )
-        elif t == "image":
-            path = el["path"]
-            if assets_dir and not os.path.isabs(path):
-                path = os.path.join(assets_dir, path)
-            overlay = Image.open(path).convert("RGBA")
-            if el.get("width") and el.get("height"):
-                overlay = overlay.resize((el["width"], el["height"]))
-            image.paste(overlay, (el["x"], el["y"]), overlay)
         elif t == "qr":
             _draw_qr(image, el, data)
 
