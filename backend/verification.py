@@ -16,6 +16,7 @@ route and the bulk worker thread can call them.
 import os
 import hmac
 import base64
+import datetime
 import hashlib
 import logging
 import secrets
@@ -35,6 +36,13 @@ def _secret():
 
 
 ID_CARD_PREFIX = "idcard-"
+
+# The server runs in UTC, where it is still yesterday until 05:30 in India.
+INDIA_TIME = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
+
+def today():
+    return datetime.datetime.now(INDIA_TIME).strftime("%d %B %Y")
 
 
 def new_uid(prefix=""):

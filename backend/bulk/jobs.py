@@ -154,7 +154,9 @@ def _render_job(client_id, job_id, rows, template, name_field):
             overrides["VERIFY_URL"] = "{}/verify/{}".format(
                 (base_url or "http://localhost:5000").rstrip("/"), cert_uid
             )
-            result = render_certificate(cert_name, client_id, template=template, overrides=overrides)
+            result = render_certificate(
+                cert_name, client_id, template=template, overrides=overrides, file_key=cert_uid,
+            )
             det = result["CERTIFICATE_DETAILS"]
             try:
                 _insert_certificate_row(

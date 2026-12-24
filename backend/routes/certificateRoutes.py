@@ -8,7 +8,7 @@ from flasgger import swag_from
 from config import bucket, allCertImgPath, allCertPdfPath, base_url
 from middleware import require_member
 from models import Client, Certificate
-from certificates import complete_details, default_template, generateCert
+from certificates import complete_details, default_template, generateCert, safe_key
 from awsS3 import downloadFile
 import tenancy
 import verification
@@ -106,6 +106,7 @@ def generatecert():
 @require_member()
 def getCert():
     CERTIFICATE_NAME = request.args.get("CERT_UID") or request.args.get("CERTIFICATE_NAME")
+    CERTIFICATE_NAME = safe_key(CERTIFICATE_NAME)
     EXTENSION = request.args.get("EXTENSION")
     CURRENT_CLIENT = g.client_id
     try:
@@ -123,7 +124,7 @@ def getCert():
         return "Invalid extension or filename"
     except Exception as e:
         logging.error("An error occurred while retrieving file: %s", str(e))
-        return "File Not Found"
+        return "File Not Found", 404
 
 
 @certificate_bp.route("/getAllCertificate", methods=["GET"])
