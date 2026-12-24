@@ -1,5 +1,4 @@
 from config import *
-import mysql.connector
 import logging
 from dataHandling import *
 from werkzeug.security import check_password_hash
@@ -11,16 +10,6 @@ from aes_token import *
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
-
-
-def configureMySQL():
-    return mysql.connector.connect(
-        user=mysql_user,
-        password=mysql_pass,
-        host=mysql_host,
-        database=mysql_db,
-        port=mysql_port,
-    )
 
 
 def verify_Client(CLIENT_ID, CLIENT_NAME, PASSWORD, TABLE):

@@ -1,6 +1,6 @@
 # Deployment guide (all free tiers)
 
-Stack: **Render** (backend, Docker) · **Aiven** free MySQL · **Cloudflare R2** (storage) ·
+Stack: **Render** (backend, Docker) · **TiDB Cloud Starter** (MySQL-compatible) · **Cloudflare R2** (storage) ·
 **Groq** (LLM) · **Vercel** (frontend).
 
 ## 1. Push to GitHub
@@ -37,17 +37,19 @@ test-gated:
 If those secrets are absent the workflow simply logs that it's relying on the
 platforms' own auto-deploy — nothing breaks.
 
-## 2. Database — Aiven free MySQL
-1. aiven.io → create free MySQL service → copy host/port/user/password.
-2. Create the schema: connect with any MySQL client and run, in order,
-   `backend/db/migrations/V1__init.sql` … `V4__certificate_verify.sql`
-   (skip the CREATE DATABASE line; use Aiven's `defaultdb` or create `certificate`).
+## 2. Database — TiDB Cloud Starter (free, MySQL-compatible)
+1. tidbcloud.com → create a **Starter** instance → **Connect** → generate a password
+   → copy host/port/user/password. The user includes a prefix (`xxxx.root`), the port is `4000`.
+2. In its SQL Editor create the database, then run `backend/db/schema.sql` in it:
+   `CREATE DATABASE certificate;`
+   (`backend/db/migrations/` is only for upgrading databases that already hold data.)
 
 ## 3. Backend — Render web service
 1. render.com → New → Web Service → connect the GitHub repo.
 2. Root directory: `backend`, runtime: **Docker** (uses backend/Dockerfile).
 3. Environment variables (same names as Env/.env.example):
-   `MYSQL_HOST/PORT/USER/PASS/DB` (Aiven values), `JWT_SECRET`, `VERIFY_SECRET`,
+   `MYSQL_HOST/PORT/USER/PASS/DB` (TiDB values),
+   `MYSQL_SSL_CA=/etc/ssl/certs/ca-certificates.crt`, `JWT_SECRET`, `VERIFY_SECRET`,
    `ADMIN_USER`, `ADMIN_PASSWORD`, `BASE_URL=https://certifyai-app.vercel.app`
    (**the frontend URL, not the API's** — BASE_URL is what every certificate QR encodes,
    and `/verify/<uid>` is a page in the React app),
