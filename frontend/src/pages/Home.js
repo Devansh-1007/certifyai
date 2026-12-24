@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Logo, Rosette } from "../components/Brand";
 import Icon from "../components/Icon";
+import { ContactLink } from "../components/LegalPage";
 import PublicHeader from "../components/PublicHeader";
 import TemplateArt from "../components/TemplateArt";
 import { Button, ButtonLink, inputCls } from "../components/ui";
@@ -204,6 +205,9 @@ const Home = () => {
                 <Link to="/signup" className={FOOTER_LINK}>Start free</Link>
               </>
             )}
+            <Link to="/privacy" className={FOOTER_LINK}>Privacy</Link>
+            <Link to="/terms" className={FOOTER_LINK}>Terms</Link>
+            <ContactLink className={FOOTER_LINK}>Contact</ContactLink>
           </nav>
           <p className="w-full text-[15px] text-mute">Names and certificates on this page are examples.</p>
         </div>
