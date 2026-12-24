@@ -13,6 +13,7 @@ from awsS3 import downloadFile
 from authentication import verify_ID
 from dataHandling import getIDInfo, insertId, getAllFile
 from routes import swagger_doc
+import tenancy
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -45,7 +46,11 @@ def generateId():
             return jsonify(details)
 
         client = Client(CURRENT_CLIENT, "NULL", "NULL", "NULL", "NULL")
-        result = generateID(ID_NAME, client.CLIENT_ID, ORG_NAME=data.get("ORG_NAME")).json
+        org = tenancy.get_organisation(g.org_id) or {}
+        result = generateID(
+            ID_NAME, client.CLIENT_ID, org.get("NAME") or client.CLIENT_ID,
+            ORG_NAME=data.get("ORG_NAME"),
+        ).json
         client.ID = IdCard(ID_NAME, "NULL", "NULL")
         client.ID.ID_IMG_PATH = result["ID_DETAILS"]["IMAGE_URL"]
         client.ID.ID_PDF_PATH = result["ID_DETAILS"]["PDF_URL"]

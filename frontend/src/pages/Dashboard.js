@@ -21,7 +21,7 @@ const STAT_META = [
 ];
 
 const Dashboard = () => {
-  const { clientId } = useAuth();
+  const { user, org } = useAuth();
   const [stats, setStats] = useState(null);
   const [certs, setCerts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -37,7 +37,7 @@ const Dashboard = () => {
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-12">
-      <h1 className="font-display text-3xl text-slate-50">Welcome, {clientId}</h1>
+      <h1 className="font-display text-3xl text-slate-50">Welcome, {user?.FULL_NAME || org?.NAME}</h1>
 
       {/* stat strip */}
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">

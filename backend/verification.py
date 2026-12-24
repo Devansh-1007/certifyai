@@ -20,6 +20,7 @@ import hashlib
 import logging
 import secrets
 
+from config import base_url
 from dataHandling import configureMySQL
 
 logging.basicConfig(
@@ -33,9 +34,16 @@ def _secret():
             or "dev-secret-change-me").encode("utf-8")
 
 
-def new_uid():
-    """Short, URL-safe, unguessable id (~13 chars)."""
-    return secrets.token_urlsafe(9)
+ID_CARD_PREFIX = "idcard-"
+
+
+def new_uid(prefix=""):
+    """Short, URL-safe, unguessable id. The prefix is signed along with the rest."""
+    return prefix + secrets.token_urlsafe(9)
+
+
+def verify_url(uid):
+    return "{}/verify/{}".format((base_url or "http://localhost:5000").rstrip("/"), uid)
 
 
 def sign(uid, client_id, recipient, event, issue_date):
@@ -60,12 +68,12 @@ def verify_signature(record):
 # Persistence (request-free)
 # --------------------------------------------------------------------------- #
 
-def create_record(client_id, recipient, event, issue_date):
+def create_record(client_id, recipient, event, issue_date, prefix=""):
     """
     Insert a verification record and return (uid, signature). Best-effort: if the
     DB is unavailable the caller still gets a signed uid so rendering can proceed.
     """
-    uid = new_uid()
+    uid = new_uid(prefix)
     signature = sign(uid, client_id, recipient, event, issue_date)
     try:
         db = configureMySQL()
@@ -109,17 +117,23 @@ def find_duplicate(client_id, recipient, event, issue_date):
 def get_record(uid):
     db = configureMySQL()
     cur = db.cursor(dictionary=True)
-    cur.execute("SELECT * FROM CERTIFICATE_VERIFY WHERE CERT_UID=%s", (uid,))
+    cur.execute(
+        "SELECT v.*, o.NAME AS ORG_NAME FROM CERTIFICATE_VERIFY v "
+        "LEFT JOIN ORGANISATIONS o ON o.ORG_ID = v.ORG_ID WHERE v.CERT_UID=%s",
+        (uid,),
+    )
     return cur.fetchone()
 
 
 def list_records(client_id):
+    """Issued certificates; ID cards have their own page."""
     db = configureMySQL()
     cur = db.cursor(dictionary=True)
     cur.execute(
         "SELECT CERT_UID, RECIPIENT_NAME, EVENT_NAME, ISSUE_DATE, STATUS, CREATED_ON "
-        "FROM CERTIFICATE_VERIFY WHERE CLIENT_ID=%s ORDER BY CREATED_ON DESC",
-        (client_id,),
+        "FROM CERTIFICATE_VERIFY WHERE CLIENT_ID=%s AND CERT_UID NOT LIKE %s "
+        "ORDER BY CREATED_ON DESC",
+        (client_id, ID_CARD_PREFIX + "%"),
     )
     return cur.fetchall()
 
@@ -150,10 +164,11 @@ def public_result(uid):
 
     details = {
         "uid": record["CERT_UID"],
+        "kind": "id_card" if record["CERT_UID"].startswith(ID_CARD_PREFIX) else "certificate",
         "recipient": record["RECIPIENT_NAME"],
         "event": record["EVENT_NAME"],
         "issue_date": record["ISSUE_DATE"],
-        "issuer": record["CLIENT_ID"],
+        "issuer": record.get("ORG_NAME") or record["CLIENT_ID"],
         "issued_on": str(record.get("CREATED_ON")),
     }
     if not verify_signature(record):
