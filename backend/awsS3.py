@@ -68,6 +68,10 @@ def getSignedUrl(file_name, bucket):
     return url
 
 
+def delete_file(file_name, bucket):
+    _client().delete_object(Bucket=bucket, Key=_key(file_name))
+
+
 def downloadFile(bucket, folder_path, file_name):
     if not os.path.exists(folder_path):
         os.makedirs(folder_path)

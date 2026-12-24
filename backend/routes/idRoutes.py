@@ -8,12 +8,13 @@ from flasgger import swag_from
 from config import bucket, allIdImgPath, allIdPdfPath
 from middleware import require_member
 from models import Client, IdCard
-from idCard import file_key, generateID
+from idCard import delete_card, file_key, generateID
 from awsS3 import downloadFile
 from authentication import verify_ID
 from dataHandling import getIDInfo, insertId, getAllFile
 from routes import swagger_doc
 import tenancy
+import verification
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -92,22 +93,61 @@ def getId():
 @id_bp.route("/idCards", methods=["GET"])
 @require_member()
 def list_id_cards():
-    """List this client's ID cards (name + created date) for the ID cards page."""
+    """List this client's ID cards for the ID cards page. STATUS is null if a card can't be verified."""
     from dataHandling import configureMySQL
     try:
         db = configureMySQL()
         cur = db.cursor()
         cur.execute(
-            "SELECT ID_NAME, CREATED_ON FROM ID_DETAILS WHERE ORG_ID=%s ORDER BY CREATED_ON DESC",
-            (g.org_id,),
+            "SELECT d.ID_NAME, d.CREATED_ON, MIN(v.STATUS) FROM ID_DETAILS d "
+            "LEFT JOIN CERTIFICATE_VERIFY v ON v.CLIENT_ID = d.ORG_ID "
+            "AND v.RECIPIENT_NAME = d.ID_NAME AND v.CERT_UID LIKE %s "
+            "WHERE d.ORG_ID=%s GROUP BY d.ID, d.ID_NAME, d.CREATED_ON ORDER BY d.CREATED_ON DESC",
+            (verification.ID_CARD_PREFIX + "%", g.org_id),
         )
         rows = cur.fetchall()
         return jsonify({
             "status": "Success",
-            "ID_CARDS": [{"ID_NAME": r[0], "CREATED_ON": str(r[1])} for r in rows],
+            "ID_CARDS": [{"ID_NAME": r[0], "CREATED_ON": str(r[1]), "STATUS": r[2]} for r in rows],
         })
     except Exception as error:
         return jsonify({"description": "Failed to list ID cards", "error": str(error)}), 500
+
+
+def _set_status(status):
+    name = (request.get_json() or {}).get("ID_NAME")
+    try:
+        if not verification.set_id_card_status(g.org_id, name, status):
+            return jsonify({"description": "This ID card has no verification record"}), 404
+        return jsonify({"status": "Success", "ID_NAME": name, "STATUS": status})
+    except Exception as error:
+        logging.error("ID card status change failed: %s", error)
+        return jsonify({"description": "Failed to update the ID card"}), 500
+
+
+@id_bp.route("/revokeId", methods=["POST"])
+@require_member()
+def revoke_id():
+    return _set_status("REVOKED")
+
+
+@id_bp.route("/reinstateId", methods=["POST"])
+@require_member()
+def reinstate_id():
+    return _set_status("VALID")
+
+
+@id_bp.route("/deleteId", methods=["POST"])
+@require_member()
+def delete_id():
+    name = (request.get_json() or {}).get("ID_NAME")
+    try:
+        if not delete_card(name, g.org_id):
+            return jsonify({"description": "ID card not found"}), 404
+        return jsonify({"status": "Success", "ID_NAME": name})
+    except Exception as error:
+        logging.error("ID card delete failed: %s", error)
+        return jsonify({"description": "Failed to delete the ID card. Try again."}), 500
 
 
 @id_bp.route("/getAllId", methods=["GET"])
