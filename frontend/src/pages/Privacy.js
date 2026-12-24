@@ -59,11 +59,18 @@ const SECTIONS = [
     </p>
   )],
   ["How long we keep it", (
-    <p>
-      Data stays until your organisation deletes it or asks us to. Certificate records are kept so that
-      old certificates can still be checked. You can delete ID cards and designs in the app. To delete
-      certificates, bulk lists or a whole account, write to us.
-    </p>
+    <>
+      <p>
+        Data stays until your organisation deletes it or asks us to. In the app you can delete
+        certificates, ID cards, bulk lists and designs. An owner can delete the whole organisation, with
+        its members and everything it made, on the Team page.
+      </p>
+      <p>
+        Deleting is permanent, and the check page then shows “Not found”. A bulk list and the
+        certificates made from it are deleted separately. Copies can remain for a while in our database
+        provider's backups and in technical logs. To delete only your own account, write to us.
+      </p>
+    </>
   )],
   ["Your choices", (
     <p>

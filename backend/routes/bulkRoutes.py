@@ -7,6 +7,7 @@ GET  /bulk/jobs              -> this client's batch jobs
 GET  /bulk/jobs/<id>         -> one job (rows, anomalies, progress, errors)
 POST /bulk/jobs/<id>/approve {"ROWS": [...]} -> start background render (maker-checker)
 GET  /bulk/jobs/<id>/download -> the rendered certificates as a zip
+DELETE /bulk/jobs/<id>       -> delete the uploaded list and zip; certificates stay
 """
 
 import re
@@ -15,6 +16,7 @@ import logging
 
 from flask import Blueprint, request, jsonify, g, send_file, Response
 
+from deletion import StillRendering, delete_job
 from middleware import require_member
 from dataHandling import configureMySQL
 from certificates import default_template
@@ -55,7 +57,7 @@ def _name_field(placeholders):
 
 
 @bulk_bp.route("/bulk/upload", methods=["POST"])
-@require_member()
+@require_member(creates=True)
 def upload():
     if "file" not in request.files:
         return jsonify({"description": "Upload a file under form field 'file'."}), 400
@@ -181,6 +183,20 @@ def job_detail(job_id):
         if job.get(col) is not None:
             job[col] = str(job[col])
     return jsonify({"status": "Success", "JOB": job})
+
+
+@bulk_bp.route("/bulk/jobs/<int:job_id>", methods=["DELETE"])
+@require_member()
+def remove(job_id):
+    try:
+        if not delete_job(g.org_id, job_id):
+            return jsonify({"description": "Job not found"}), 404
+        return jsonify({"status": "Success", "JOB_ID": job_id})
+    except StillRendering:
+        return jsonify({"description": "This batch is still being issued. Delete it when it's done."}), 409
+    except Exception as e:  # noqa: BLE001
+        logging.error("Batch delete failed for job %s: %s", job_id, e)
+        return jsonify({"description": "Failed to delete the batch. Try again."}), 500
 
 
 @bulk_bp.route("/bulk/jobs/<int:job_id>/approve", methods=["POST"])

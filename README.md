@@ -76,7 +76,7 @@ signature over its identifying fields; the on-certificate QR encodes
 
 - `GET /verify/<uid>` — **public**; returns `genuine` / `tampered` / `revoked` / `not_found`.
   Tampering with any stored field breaks the signature, so records are tamper-evident.
-- `GET /myCertificates`, `POST /revokeCertificate/<uid>`, `POST /reinstateCertificate/<uid>` — client-owned management.
+- `GET /myCertificates`, `POST /revokeCertificate/<uid>`, `POST /reinstateCertificate/<uid>`, `POST /deleteCertificate/<uid>` — client-owned management.
 - Key from `VERIFY_SECRET` (falls back to `JWT_SECRET`).
 
 ## Evals

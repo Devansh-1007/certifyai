@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api/client";
-import { errorMessage, showError } from "../api/errors";
+import { confirmAction, errorMessage, showError } from "../api/errors";
 import Alert from "../components/Alert";
 import { Badge, Button, ButtonLink, Empty, Loading, PageHead, Table, TextButton } from "../components/ui";
 import { downloadFile } from "../utils/files";
@@ -39,6 +39,22 @@ const BatchJobs = () => {
     }
   };
 
+  const remove = async (id) => {
+    const ok = await confirmAction({
+      title: `Delete batch #${id}?`,
+      text: "This permanently deletes the uploaded list and the zip file. Certificates it issued stay valid; delete those on the Certificates page.",
+      button: "Delete",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/bulk/jobs/${id}`);
+      load();
+    } catch (err) {
+      showError(err, "Delete failed");
+    }
+  };
+
   const columns = [
     { label: "Batch", main: true, cell: (j) => `#${j.JOB_ID}` },
     { label: "Template", cell: (j) => j.TEMPLATE_NAME },
@@ -52,11 +68,17 @@ const BatchJobs = () => {
     { label: "Issued", cell: (j) => `${j.SUCCEEDED} of ${j.TOTAL}${j.FAILED ? `, ${j.FAILED} failed` : ""}` },
     { label: "Started", cell: (j) => formatDateTime(j.CREATED_ON) },
     {
-      label: "Files",
+      label: "Actions",
       actions: true,
       right: true,
-      cell: (j) =>
-        j.STATUS === "DONE" && j.SUCCEEDED > 0 && <TextButton onClick={() => download(j.JOB_ID)}>Download zip</TextButton>,
+      cell: (j) => (
+        <span className="flex flex-wrap gap-x-5 lg:justify-end">
+          {j.STATUS === "DONE" && j.SUCCEEDED > 0 && (
+            <TextButton onClick={() => download(j.JOB_ID)}>Download zip</TextButton>
+          )}
+          <TextButton tone="bad" onClick={() => remove(j.JOB_ID)}>Delete</TextButton>
+        </span>
+      ),
     },
   ];
 

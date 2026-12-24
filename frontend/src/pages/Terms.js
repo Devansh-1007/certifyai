@@ -45,8 +45,9 @@ const SECTIONS = [
   )],
   ["Suspending or closing", (
     <p>
-      We may suspend an account or revoke certificates that break these terms. You can stop at any time
-      and ask us to delete your account. Its certificates can then no longer be checked.
+      We may suspend an account or revoke certificates that break these terms. You can stop at any time.
+      An owner can delete the organisation on the Team page. Its certificates can then no longer be
+      checked.
     </p>
   )],
   ["Our responsibility", (

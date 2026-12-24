@@ -6,6 +6,7 @@ POST /auth/login            public — email + password -> org-scoped JWT
 GET  /auth/me               current user, organisation and usage
 GET  /auth/organisation     org profile (name, slug, plan, branding)
 PATCH /auth/organisation    owner/admin — rename, set brand colour/logo
+DELETE /auth/organisation   owner — delete the organisation and all its data
 GET  /auth/members          list teammates
 POST /auth/members          owner/admin — add a teammate
 PATCH /auth/members/<id>    owner/admin — change role or suspend
@@ -22,6 +23,7 @@ from flask import Blueprint, request, jsonify, g
 import tenancy
 import oauth_google
 from tenancy import TenancyError
+from deletion import StillRendering, delete_organisation
 from auth_jwt import decode_token, issue_token
 from middleware import is_platform_admin, require_member
 
@@ -169,6 +171,24 @@ def update_organisation():
     except TenancyError as e:
         return jsonify({"description": str(e)}), 400
     return jsonify({"ORGANISATION": org})
+
+
+@auth_bp.route("/auth/organisation", methods=["DELETE"])
+@require_member("owner")
+def remove_organisation():
+    try:
+        delete_organisation(g.org_id, g.user_id, (request.get_json(silent=True) or {}).get("NAME"))
+    except TenancyError as e:
+        return jsonify({"description": str(e)}), 400
+    except StillRendering:
+        return jsonify({"description": "A batch is still being issued. Try again when it's done."}), 409
+    except Exception as e:  # noqa: BLE001
+        logging.error("Organisation delete failed for %s: %s", g.org_id, e)
+        return jsonify({
+            "description": "Not everything was deleted. Try again to delete the rest.",
+        }), 500
+    logging.info("Organisation %s deleted by its owner", g.org_id)
+    return jsonify({"status": "Success"})
 
 
 @auth_bp.route("/auth/members", methods=["GET"])

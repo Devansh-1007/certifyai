@@ -10,13 +10,15 @@ const ROLE_TONE = { owner: "warn", admin: "info", member: "none" };
 
 /** Organisation settings + membership. Owners/admins only (route-guarded). */
 const Team = () => {
-  const { org, isOwner, setOrg, user } = useAuth();
+  const { org, isOwner, logout, setOrg, user } = useAuth();
   const [members, setMembers] = useState([]);
   const [usage, setUsage] = useState(null);
   const [profile, setProfile] = useState({ NAME: "", BRAND_COLOR: "" });
   const [invite, setInvite] = useState({ EMAIL: "", FULL_NAME: "", PASSWORD: "", ROLE: "member" });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [typedName, setTypedName] = useState("");
+  const [deleteError, setDeleteError] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -64,6 +66,20 @@ const Team = () => {
     } catch (err) {
       setError(errorMessage(err));
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteOrganisation = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      await api.delete("/auth/organisation", { data: { NAME: typedName } });
+      logout();
+      showSuccess("Organisation deleted", "Everything it held is gone, and you are signed out.");
+    } catch (err) {
+      setDeleteError(errorMessage(err));
       setBusy(false);
     }
   };
@@ -203,6 +219,33 @@ const Team = () => {
           </form>
         </Panel>
       </div>
+
+      {isOwner && org?.NAME && (
+        <Panel
+          title="Delete organisation"
+          note="This permanently deletes every certificate, ID card, template, batch and member account. QR codes will show “Not found”. It can't be undone, so download what you need first."
+          className="mt-6"
+        >
+          {deleteError && <Alert title="Couldn’t delete the organisation">{deleteError}</Alert>}
+          <form onSubmit={deleteOrganisation} className="grid max-w-md gap-4">
+            <Field
+              required
+              autoComplete="off"
+              label={`Type “${org.NAME}” to confirm`}
+              value={typedName}
+              onChange={(e) => setTypedName(e.target.value)}
+            />
+            <Button
+              type="submit"
+              variant="danger"
+              disabled={busy || typedName.trim() !== org.NAME.trim()}
+              className="sm:justify-self-start"
+            >
+              {busy ? "Deleting…" : "Delete organisation"}
+            </Button>
+          </form>
+        </Panel>
+      )}
     </>
   );
 };

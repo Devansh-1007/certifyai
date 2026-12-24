@@ -91,7 +91,7 @@ def preview():
 
 
 @templates_bp.route("/saveTemplate", methods=["POST"])
-@require_member()
+@require_member(creates=True)
 def save():
     data = request.get_json() or {}
     template = data.get("TEMPLATE")
