@@ -132,7 +132,7 @@ def insertId(ID, Client, TABLE):
     if request.method == "POST":
         mydb = configureMySQL()
         cursor = mydb.cursor()
-        sql = "INSERT INTO {0} (`ID_NAME`,`ID_IMG_PATH`,`CREATED_BY`,`UPDATED_BY`, `ID_PDF_PATH`, `UPDATED_ON`,`CLIENT_ID`) VALUES (%s,%s,%s,%s,%s, NOW(),%s)".format(
+        sql = "INSERT INTO {0} (`ID_NAME`,`ID_IMG_PATH`,`CREATED_BY`,`UPDATED_BY`, `ID_PDF_PATH`, `UPDATED_ON`,`CLIENT_ID`,`ORG_ID`) VALUES (%s,%s,%s,%s,%s, NOW(),%s,%s)".format(
             TABLE
         )
         values = (
@@ -141,6 +141,7 @@ def insertId(ID, Client, TABLE):
             Client.CLIENT_ID,
             Client.CLIENT_ID,
             ID.ID_PDF_PATH,
+            Client.CLIENT_ID,
             Client.CLIENT_ID,
         )
 
