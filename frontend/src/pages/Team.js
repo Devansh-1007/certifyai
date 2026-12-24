@@ -2,16 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import api from "../api/client";
 import { errorMessage, showSuccess } from "../api/errors";
 import Alert from "../components/Alert";
+import { Badge, Button, Field, PageHead, Panel, Table, TextButton } from "../components/ui";
 import { useAuth } from "../context/AuthContext";
+import { formatDateTime } from "../utils/dates";
 
-const inputCls =
-  "w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none";
-
-const ROLE_BADGE = {
-  owner: "bg-amber-500/20 text-amber-300",
-  admin: "bg-sky-500/20 text-sky-300",
-  member: "bg-slate-700 text-slate-300",
-};
+const ROLE_TONE = { owner: "warn", admin: "info", member: "none" };
 
 /** Organisation settings + membership. Owners/admins only (route-guarded). */
 const Team = () => {
@@ -82,129 +77,133 @@ const Team = () => {
     }
   };
 
+  const columns = [
+    {
+      label: "Name",
+      main: true,
+      cell: (m) => (
+        <>
+          {m.FULL_NAME || m.EMAIL}
+          {m.USER_ID === user?.USER_ID && <span className="font-normal text-mute"> (you)</span>}
+        </>
+      ),
+    },
+    { label: "Email", cell: (m) => <span className="break-all">{m.EMAIL}</span> },
+    {
+      label: "Role",
+      cell: (m) =>
+        isOwner && m.USER_ID !== user?.USER_ID ? (
+          <select
+            aria-label={`Role for ${m.EMAIL}`}
+            value={m.ROLE}
+            onChange={(e) => patchMember(m.USER_ID, { ROLE: e.target.value })}
+            className="min-h-[44px] rounded-md border border-edge bg-white px-2.5"
+          >
+            <option value="member">Member</option>
+            <option value="admin">Admin</option>
+            <option value="owner">Owner</option>
+          </select>
+        ) : (
+          <Badge tone={ROLE_TONE[m.ROLE]} className="capitalize">{m.ROLE}</Badge>
+        ),
+    },
+    { label: "Last sign-in", cell: (m) => (m.LAST_LOGIN_ON ? formatDateTime(m.LAST_LOGIN_ON) : "Never") },
+    {
+      label: "Access",
+      right: true,
+      cell: (m) => (
+        <span className="inline-flex items-center gap-4">
+          {m.STATUS !== "active" && <Badge tone="bad" className="capitalize">{m.STATUS}</Badge>}
+          {isOwner && m.USER_ID !== user?.USER_ID ? (
+            <TextButton
+              tone={m.STATUS === "active" ? "bad" : "ok"}
+              onClick={() => patchMember(m.USER_ID, { STATUS: m.STATUS === "active" ? "suspended" : "active" })}
+            >
+              {m.STATUS === "active" ? "Suspend" : "Restore"}
+            </TextButton>
+          ) : (
+            m.STATUS === "active" && <span className="text-mute">Active</span>
+          )}
+        </span>
+      ),
+    },
+  ];
+
+  const setInviteField = (k) => (e) => setInvite({ ...invite, [k]: e.target.value });
+
   return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="mb-1 font-display text-3xl text-slate-50">{org?.NAME || "Organisation"}</h1>
-      <p className="mb-8 text-sm text-slate-400">
-        Plan <span className="text-slate-300">{org?.PLAN || "free"}</span>
-        {org?.SLUG && <span className="text-slate-600"> · {org.SLUG}</span>}
-      </p>
+    <>
+      <PageHead title={org?.NAME || "Organisation"}>
+        <span className="capitalize">{org?.PLAN || "free"}</span> plan
+      </PageHead>
 
       {error && <Alert kind="error" onClose={() => setError(null)}>{error}</Alert>}
 
       {usage && (
-        <section className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mb-8 flex flex-wrap gap-x-9 gap-y-3 border-b border-line pb-5">
           {[
-            ["Certificates", usage.CERTIFICATES], ["ID cards", usage.ID_CARDS],
-            ["Templates", usage.TEMPLATES], ["Batches", usage.BATCHES], ["Members", usage.MEMBERS],
+            ["certificates", usage.CERTIFICATES], ["ID cards", usage.ID_CARDS],
+            ["templates", usage.TEMPLATES], ["batch jobs", usage.BATCHES], ["active members", usage.MEMBERS],
           ].map(([label, n]) => (
-            <div key={label} className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-              <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-              <p className="mt-1 font-display text-2xl text-slate-100">{n}</p>
-            </div>
+            <p key={label} className="flex items-baseline gap-2">
+              <span className="text-3xl font-extrabold tracking-tight">{n}</span>
+              <span className="text-mute">{label}</span>
+            </p>
           ))}
-        </section>
+        </div>
       )}
 
-      <section className="mb-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <h2 className="mb-4 text-sm font-semibold text-slate-200">Organisation profile</h2>
-        <form onSubmit={saveProfile} className="grid gap-3 sm:grid-cols-3">
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">Name</label>
-            <input className={inputCls} value={profile.NAME}
-                   onChange={(e) => setProfile({ ...profile, NAME: e.target.value })} />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">Brand colour</label>
-            <div className="flex gap-2">
-              <input className={inputCls} placeholder="#B08D57" value={profile.BRAND_COLOR}
-                     onChange={(e) => setProfile({ ...profile, BRAND_COLOR: e.target.value })} />
-              <span className="h-9 w-9 shrink-0 rounded-lg border border-slate-700"
-                    style={{ background: /^#[0-9A-Fa-f]{6}$/.test(profile.BRAND_COLOR) ? profile.BRAND_COLOR : "transparent" }} />
-            </div>
-          </div>
-          <button disabled={busy}
-                  className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50 sm:col-span-3 sm:justify-self-start">
-            Save changes
-          </button>
-        </form>
+      <section className="mb-10">
+        <h2 className="mb-3 text-[22px] font-extrabold">Members</h2>
+        <Table columns={columns} rows={members} rowKey={(m) => m.USER_ID} />
       </section>
 
-      <section className="mb-8 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <h2 className="mb-1 text-sm font-semibold text-slate-200">Add a teammate</h2>
-        <p className="mb-4 text-xs text-slate-500">
-          They sign in with this email and password; anyone in the organisation can issue certificates.
-        </p>
-        <form onSubmit={addMember} className="grid gap-3 sm:grid-cols-4">
-          <input required type="email" className={inputCls} placeholder="teammate@org.com"
-                 value={invite.EMAIL} onChange={(e) => setInvite({ ...invite, EMAIL: e.target.value })} />
-          <input className={inputCls} placeholder="Name (optional)"
-                 value={invite.FULL_NAME} onChange={(e) => setInvite({ ...invite, FULL_NAME: e.target.value })} />
-          <input required type="password" minLength={8} className={inputCls} placeholder="Temp password (8+)"
-                 value={invite.PASSWORD} onChange={(e) => setInvite({ ...invite, PASSWORD: e.target.value })} />
-          <div className="flex gap-2">
-            <select className={inputCls} value={invite.ROLE}
-                    onChange={(e) => setInvite({ ...invite, ROLE: e.target.value })}>
+      <div className="grid items-start gap-6 xl:grid-cols-2">
+        <Panel title="Add a teammate" note="They sign in with this email and password.">
+          <form onSubmit={addMember} className="grid gap-4 sm:grid-cols-2">
+            <Field required type="email" autoComplete="off" label="Email" value={invite.EMAIL} onChange={setInviteField("EMAIL")} />
+            <Field label="Name" autoComplete="off" value={invite.FULL_NAME} onChange={setInviteField("FULL_NAME")} />
+            <Field
+              required
+              type="password"
+              minLength={8}
+              autoComplete="new-password"
+              label="Temporary password"
+              hint="At least 8 characters."
+              value={invite.PASSWORD}
+              onChange={setInviteField("PASSWORD")}
+            />
+            <Field as="select" label="Role" value={invite.ROLE} onChange={setInviteField("ROLE")}>
               <option value="member">Member</option>
               <option value="admin">Admin</option>
               {isOwner && <option value="owner">Owner</option>}
-            </select>
-            <button disabled={busy} className="rounded-lg bg-amber-500 px-4 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
-              Add
-            </button>
-          </div>
-        </form>
-      </section>
+            </Field>
+            <Button type="submit" disabled={busy} className="sm:col-span-2 sm:justify-self-start">Add teammate</Button>
+          </form>
+        </Panel>
 
-      <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
-        <h2 className="mb-4 text-sm font-semibold text-slate-200">Members ({members.length})</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr><th className="pb-2">Email</th><th className="pb-2">Name</th><th className="pb-2">Role</th>
-                  <th className="pb-2">Last login</th><th className="pb-2 text-right">Actions</th></tr>
-            </thead>
-            <tbody>
-              {members.map((m) => (
-                <tr key={m.USER_ID} className="border-t border-slate-800/70">
-                  <td className="py-2 text-slate-200">
-                    {m.EMAIL}
-                    {m.USER_ID === user?.USER_ID && <span className="ml-2 text-xs text-slate-500">(you)</span>}
-                  </td>
-                  <td className="py-2 text-slate-400">{m.FULL_NAME || "—"}</td>
-                  <td className="py-2">
-                    <span className={`rounded-full px-2 py-0.5 text-xs ${ROLE_BADGE[m.ROLE]}`}>{m.ROLE}</span>
-                    {m.STATUS !== "active" && <span className="ml-2 text-xs text-rose-300">{m.STATUS}</span>}
-                  </td>
-                  <td className="py-2 text-xs text-slate-500">{(m.LAST_LOGIN_ON || "never").slice(0, 16)}</td>
-                  <td className="py-2 text-right">
-                    {isOwner && m.USER_ID !== user?.USER_ID && (
-                      <>
-                        <select
-                          value={m.ROLE}
-                          onChange={(e) => patchMember(m.USER_ID, { ROLE: e.target.value })}
-                          className="mr-2 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-300"
-                        >
-                          <option value="member">member</option>
-                          <option value="admin">admin</option>
-                          <option value="owner">owner</option>
-                        </select>
-                        <button
-                          onClick={() => patchMember(m.USER_ID, { STATUS: m.STATUS === "active" ? "suspended" : "active" })}
-                          className="text-xs text-rose-300 hover:underline"
-                        >
-                          {m.STATUS === "active" ? "Suspend" : "Restore"}
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
+        <Panel title="Organisation profile" note="The name is printed as the issuer on certificates and ID cards.">
+          <form onSubmit={saveProfile} className="grid gap-4">
+            <Field required label="Name" value={profile.NAME} onChange={(e) => setProfile({ ...profile, NAME: e.target.value })} />
+            <div className="flex items-end gap-3">
+              <Field
+                label="Brand colour"
+                className="flex-1"
+                placeholder="#1733A6"
+                value={profile.BRAND_COLOR}
+                onChange={(e) => setProfile({ ...profile, BRAND_COLOR: e.target.value })}
+              />
+              <span
+                aria-hidden="true"
+                className="h-12 w-12 shrink-0 rounded-md border border-edge"
+                style={{ background: /^#[0-9A-Fa-f]{6}$/.test(profile.BRAND_COLOR) ? profile.BRAND_COLOR : "transparent" }}
+              />
+            </div>
+            <Button type="submit" disabled={busy} className="sm:justify-self-start">Save changes</Button>
+          </form>
+        </Panel>
+      </div>
+    </>
   );
 };
 

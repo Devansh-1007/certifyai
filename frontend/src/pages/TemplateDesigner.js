@@ -1,87 +1,119 @@
 import { useState } from "react";
-import Swal from "sweetalert2";
+import { Link, useLocation } from "react-router-dom";
 import api from "../api/client";
-import { showError } from "../api/errors";
-
-const swalCfg = { background: "#0f172a", color: "#e2e8f0" };
+import { errorMessage } from "../api/errors";
+import Alert from "../components/Alert";
+import { Button, ButtonLink, Loading, PageHead } from "../components/ui";
+import { DESIGN_IDEAS } from "../templates/ideas";
 
 const TemplateDesigner = () => {
-  const [prompt, setPrompt] = useState("");
+  const { state } = useLocation();
+  const [prompt, setPrompt] = useState(state?.prompt || "");
   const [template, setTemplate] = useState(null);
   const [preview, setPreview] = useState(null);
-  const [attempts, setAttempts] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(null);
+  const [error, setError] = useState(null);
 
   const design = async (e) => {
     e.preventDefault();
     setBusy(true);
+    setError(null);
     setTemplate(null);
     setPreview(null);
+    setSaved(null);
     try {
       const { data } = await api.post("/designTemplate", { PROMPT: prompt });
       setTemplate(data.TEMPLATE);
-      setAttempts(data.ATTEMPTS);
       const res = await api.post("/renderPreview", { TEMPLATE: data.TEMPLATE, DATA: {} });
       setPreview(res.data.BASE64);
     } catch (err) {
-      showError(err, "Design failed");
+      setError(errorMessage(err, "Couldn't make that design."));
     } finally {
       setBusy(false);
     }
   };
 
   const save = async () => {
+    setSaving(true);
+    setError(null);
     try {
       const { data } = await api.post("/saveTemplate", { TEMPLATE: template });
-      Swal.fire({ icon: "success", title: "Template saved", text: data.TEMPLATE_NAME, ...swalCfg });
+      setSaved(data.TEMPLATE_NAME);
     } catch (err) {
-      showError(err, "Save failed");
+      setError(errorMessage(err, "Couldn't save the template."));
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
-      <h1 className="mb-2 font-display text-3xl text-slate-50">AI Template Designer</h1>
-      <p className="mb-8 max-w-2xl text-sm text-slate-400">
-        Describe the certificate you want. An agent designs the template, validates it against the
-        schema, test-renders it, and self-corrects until it passes.
-      </p>
+    <>
+      <PageHead title="AI Designer">
+        Say what the certificate is for and how it should look. You get a template you can save and
+        use again. Your saved ones are in{" "}
+        <Link to="/templates" className="font-semibold text-brand underline underline-offset-4">Templates</Link>.
+      </PageHead>
 
-      <form onSubmit={design} className="flex flex-col gap-3 sm:flex-row">
-        <input
+      <form onSubmit={design}>
+        <label htmlFor="prompt" className="mb-1.5 block font-semibold">Describe your certificate</label>
+        <textarea
+          id="prompt"
           required
+          rows={3}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder='e.g. "formal gold-bordered certificate for a hackathon, with a verification QR"'
-          className="flex-1 rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+          placeholder="Formal certificate for a hackathon, with a gold border and a QR code"
+          className="block w-full rounded-md border border-edge p-3.5 placeholder:text-mute"
         />
-        <button disabled={busy} className="rounded-lg bg-amber-500 px-6 py-2.5 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
-          {busy ? "Designing…" : "Design"}
-        </button>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {DESIGN_IDEAS.map((idea) => (
+            <button
+              key={idea}
+              type="button"
+              onClick={() => setPrompt(idea)}
+              className="min-h-[44px] rounded-md bg-soft px-3.5 py-1.5 text-left text-[15px] hover:bg-line"
+            >
+              {idea}
+            </button>
+          ))}
+        </div>
+        <Button type="submit" disabled={busy} className="mt-5 min-h-[52px] w-full px-8 text-[17px] sm:w-auto">
+          {busy ? "Designing…" : "Design it"}
+        </Button>
       </form>
 
-      {busy && <p className="mt-8 animate-pulse text-slate-500">The agent is designing and validating your template…</p>}
-
-      {preview && (
-        <div className="mt-10 grid gap-6 lg:grid-cols-5">
-          <div className="lg:col-span-3">
-            <img src={`data:image/png;base64,${preview}`} alt="template preview" className="rounded-xl border border-slate-800" />
-            <p className="mt-2 text-xs text-slate-500">Validated in {attempts} attempt{attempts > 1 ? "s" : ""}. Placeholders shown as [NAME].</p>
+      <div className="mt-8" aria-live="polite">
+        {error && <Alert title="That didn’t work" onClose={() => setError(null)}>{error}</Alert>}
+        {busy && (
+          <div className="grid aspect-[1600/1130] max-w-4xl place-items-center rounded-xl bg-soft">
+            <Loading>Drawing your design. This can take up to a minute.</Loading>
           </div>
-          <div className="lg:col-span-2">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-slate-100">Template JSON</h3>
-              <button onClick={save} className="rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-emerald-500">
-                Save template
-              </button>
+        )}
+        {preview && (
+          <div className="max-w-4xl rounded-xl bg-soft p-4 sm:p-7">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="min-w-0 break-words text-xl font-bold">{template.name}</h2>
+              {saved ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-semibold text-ok">Saved</span>
+                  <ButtonLink to="/generate-certificate" state={{ template: saved }}>Use this design</ButtonLink>
+                </div>
+              ) : (
+                <Button onClick={save} disabled={saving}>{saving ? "Saving…" : "Save template"}</Button>
+              )}
             </div>
-            <pre className="mt-3 max-h-96 overflow-auto rounded-xl border border-slate-800 bg-slate-900 p-4 text-xs text-slate-300">
-              {JSON.stringify(template, null, 2)}
-            </pre>
+            <img src={`data:image/png;base64,${preview}`} alt={`Preview of ${template.name}`} className="mx-auto block max-h-[80vh] max-w-full shadow-lg" />
+            <p className="mt-4 text-[15px] text-mute">Words in [brackets] are filled in when you issue a certificate.</p>
+            <details className="mt-3">
+              <summary className="min-h-[44px] cursor-pointer py-2.5 font-semibold text-brand">Template code</summary>
+              <pre className="max-h-96 overflow-auto rounded-lg bg-white p-4 text-sm">{JSON.stringify(template, null, 2)}</pre>
+            </details>
           </div>
-        </div>
-      )}
-    </main>
+        )}
+      </div>
+    </>
   );
 };
 

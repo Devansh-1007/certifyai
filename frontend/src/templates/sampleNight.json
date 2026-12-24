@@ -1,0 +1,17 @@
+{
+  "name": "Awards night",
+  "canvas": {"width": 1600, "height": 1130, "backgroundColor": [36, 16, 25]},
+  "elements": [
+    {"type": "rect", "x": 40, "y": 40, "width": 1520, "height": 1050, "outline": [240, 144, 111], "outlineWidth": 6},
+    {"type": "text", "text": "CERTIFICATE", "y": 150, "size": 96, "font": "lora-bold", "color": [255, 244, 236], "align": "center"},
+    {"type": "text", "text": "OF ACHIEVEMENT", "y": 265, "size": 40, "font": "lora-bold", "color": [240, 144, 111], "align": "center"},
+    {"type": "text", "text": "This certificate is proudly presented to", "y": 400, "size": 32, "font": "arial", "color": [255, 244, 236], "align": "center"},
+    {"type": "text", "text": "{RECIPIENT_NAME}", "y": 470, "size": 92, "font": "lora-bold", "color": [255, 244, 236], "align": "center", "maxWidth": 1300},
+    {"type": "line", "x1": 400, "y1": 600, "x2": 1200, "y2": 600, "color": [240, 144, 111], "width": 3},
+    {"type": "text", "text": "for outstanding performance in {EVENT_NAME}", "y": 650, "size": 34, "font": "arial", "color": [255, 244, 236], "align": "center", "maxWidth": 1300},
+    {"type": "text", "text": "Awarded on {ISSUE_DATE}", "y": 760, "size": 28, "font": "arial", "color": [255, 244, 236], "maxWidth": 800, "align": "center"},
+    {"type": "line", "x1": 1050, "y1": 950, "x2": 1400, "y2": 950, "color": [255, 244, 236], "width": 2},
+    {"type": "text", "text": "{SIGNATORY_NAME}, {SIGNATORY_TITLE}", "y": 965, "size": 24, "font": "arial", "color": [255, 244, 236], "align": "center", "x": 1225, "maxWidth": 340},
+    {"type": "qr", "data": "{VERIFY_URL}", "x": 120, "y": 870, "size": 160}
+  ]
+}

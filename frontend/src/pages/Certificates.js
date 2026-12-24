@@ -1,119 +1,114 @@
 import { useEffect, useState } from "react";
-import Swal from "sweetalert2";
 import api from "../api/client";
-import { showError } from "../api/errors";
-
-const swalCfg = { background: "#0f172a", color: "#e2e8f0" };
-
-const STATUS_CLS = {
-  VALID: "bg-emerald-500/20 text-emerald-300",
-  REVOKED: "bg-rose-500/20 text-rose-300",
-};
+import { confirmAction, errorMessage, showError } from "../api/errors";
+import Alert from "../components/Alert";
+import { Badge, ButtonLink, Empty, Loading, PageHead, Search, Table, TextButton, actionCls } from "../components/ui";
+import { downloadFile } from "../utils/files";
+import { formatDay } from "../utils/dates";
 
 const Certificates = () => {
   const [certs, setCerts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [query, setQuery] = useState("");
 
   const load = () => {
-    setLoading(true);
     api
       .get("/myCertificates")
-      .then(({ data }) => setCerts(data.CERTIFICATES || []))
-      .catch(() => setCerts([]))
+      .then(({ data }) => {
+        setCerts(data.CERTIFICATES || []);
+        setError(null);
+      })
+      .catch((err) => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   };
   useEffect(load, []);
 
   const download = async (c, ext) => {
     try {
-      const res = await api.get("/getCertificate", {
-        params: { CERT_UID: c.CERT_UID, EXTENSION: ext },
-        responseType: "blob",
+      await downloadFile("/getCertificate", `${c.RECIPIENT_NAME}.${ext === "pdf" ? "pdf" : "png"}`, {
+        CERT_UID: c.CERT_UID,
+        EXTENSION: ext,
       });
-      const url = URL.createObjectURL(res.data);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${c.RECIPIENT_NAME}.${ext === "pdf" ? "pdf" : "png"}`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      Swal.fire({ icon: "error", title: "Download failed", text: "File not found on server.", ...swalCfg });
+    } catch (err) {
+      showError(err, "Download failed");
     }
   };
 
   const toggleRevoke = async (c) => {
     const revoking = c.STATUS !== "REVOKED";
-    const confirm = await Swal.fire({
-      icon: "warning",
+    const ok = await confirmAction({
       title: revoking ? "Revoke certificate?" : "Reinstate certificate?",
-      text: `${c.RECIPIENT_NAME} · ${c.CERT_UID}`,
-      showCancelButton: true,
-      confirmButtonText: revoking ? "Revoke" : "Reinstate",
-      confirmButtonColor: revoking ? "#e11d48" : "#059669",
-      ...swalCfg,
+      text: revoking
+        ? `Anyone scanning ${c.RECIPIENT_NAME}'s certificate will see that it was revoked. You can reinstate it later.`
+        : `${c.RECIPIENT_NAME}'s certificate will verify as genuine again.`,
+      button: revoking ? "Revoke" : "Reinstate",
+      danger: revoking,
     });
-    if (!confirm.isConfirmed) return;
+    if (!ok) return;
     try {
       await api.post(`/${revoking ? "revoke" : "reinstate"}Certificate/${c.CERT_UID}`);
       load();
     } catch (err) {
-      showError(err, "Failed");
+      showError(err, revoking ? "Revoke failed" : "Reinstate failed");
     }
   };
 
-  return (
-    <main className="mx-auto max-w-5xl px-6 py-12">
-      <h1 className="mb-2 font-display text-3xl text-slate-50">My certificates</h1>
-      <p className="mb-8 text-sm text-slate-400">
-        Every issued certificate is verifiable via its public link. Revoke any that should no longer be trusted.
-      </p>
+  const q = query.trim().toLowerCase();
+  const shown = certs.filter((c) =>
+    [c.RECIPIENT_NAME, c.EVENT_NAME, c.CERT_UID].some((v) => (v || "").toLowerCase().includes(q))
+  );
 
+  const columns = [
+    { label: "Recipient", main: true, cell: (c) => c.RECIPIENT_NAME },
+    { label: "Event", cell: (c) => c.EVENT_NAME || "—" },
+    { label: "Issued", cell: (c) => formatDay(c.CREATED_ON) },
+    {
+      label: "Status",
+      cell: (c) => <Badge tone={c.STATUS === "REVOKED" ? "bad" : "ok"}>{c.STATUS === "REVOKED" ? "Revoked" : "Valid"}</Badge>,
+    },
+    {
+      label: "Actions",
+      actions: true,
+      right: true,
+      cell: (c) => (
+        <span className="flex flex-wrap gap-x-5 lg:justify-end">
+          <TextButton onClick={() => download(c, "img")}>PNG</TextButton>
+          <TextButton onClick={() => download(c, "pdf")}>PDF</TextButton>
+          <a href={`/verify/${c.CERT_UID}`} target="_blank" rel="noreferrer" className={actionCls()}>Verify page</a>
+          <TextButton tone={c.STATUS === "REVOKED" ? "ok" : "bad"} onClick={() => toggleRevoke(c)}>
+            {c.STATUS === "REVOKED" ? "Reinstate" : "Revoke"}
+          </TextButton>
+        </span>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHead title="Certificates" action={<ButtonLink to="/generate-certificate">New certificate</ButtonLink>}>
+        Everything you have issued.
+      </PageHead>
+      {error && <Alert title="Couldn’t load your certificates">{error}</Alert>}
       {loading ? (
-        <p className="text-slate-500">Loading…</p>
+        <Loading />
       ) : certs.length === 0 ? (
-        <p className="text-slate-500">No verifiable certificates yet — generate one to see it here.</p>
+        !error && (
+          <Empty title="No certificates yet" action={<ButtonLink to="/generate-certificate">Issue your first one</ButtonLink>}>
+            Certificates you issue will be listed here.
+          </Empty>
+        )
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-800">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-900/80 text-left text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2">Recipient</th>
-                <th className="px-4 py-2">Event</th>
-                <th className="px-4 py-2">Issued</th>
-                <th className="px-4 py-2">Status</th>
-                <th className="px-4 py-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {certs.map((c) => (
-                <tr key={c.CERT_UID} className="border-t border-slate-800">
-                  <td className="px-4 py-3 text-slate-200">{c.RECIPIENT_NAME}</td>
-                  <td className="px-4 py-3 text-slate-400">{c.EVENT_NAME || "—"}</td>
-                  <td className="px-4 py-3 text-slate-500">{(c.CREATED_ON || "").slice(0, 10)}</td>
-                  <td className="px-4 py-3">
-                    <span className={`rounded-full px-2.5 py-0.5 text-xs ${STATUS_CLS[c.STATUS] || "bg-slate-700 text-slate-300"}`}>
-                      {c.STATUS}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-3 text-xs">
-                      <a href={`/verify/${c.CERT_UID}`} target="_blank" rel="noreferrer" className="text-sky-400 hover:underline">
-                        Verify
-                      </a>
-                      <button onClick={() => download(c, "img")} className="text-amber-400 hover:underline">PNG</button>
-                      <button onClick={() => download(c, "pdf")} className="text-amber-400 hover:underline">PDF</button>
-                      <button onClick={() => toggleRevoke(c)} className={c.STATUS === "REVOKED" ? "text-emerald-400 hover:underline" : "text-rose-400 hover:underline"}>
-                        {c.STATUS === "REVOKED" ? "Reinstate" : "Revoke"}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <Search label="Search by name, event or ID" value={query} onChange={setQuery} />
+          {shown.length ? (
+            <Table columns={columns} rows={shown} rowKey={(c) => c.CERT_UID} />
+          ) : (
+            <Empty title={`Nothing matches “${query.trim()}”`} />
+          )}
+        </>
       )}
-    </main>
+    </>
   );
 };
 

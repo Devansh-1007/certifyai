@@ -58,6 +58,8 @@ export const AuthProvider = ({ children }) => {
         stale,
         canAdminister: role === "owner" || role === "admin",
         isOwner: role === "owner",
+        // The /admin API answers 401 to every other role, which would end the session.
+        canUseConsole: role === "admin",
         login,
         logout,
         setOrg,

@@ -3,11 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import api from '../api/client'
 import { errorMessage } from '../api/errors'
 import Alert from '../components/Alert'
+import AuthPage from '../components/AuthPage'
 import GoogleButton from '../components/GoogleButton'
+import { Button, Field } from '../components/ui'
 import { useAuth } from '../context/AuthContext'
-
-const inputCls =
-  'w-full rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none'
 
 /** Self-serve tenant creation: organisation + its first owner, in one step. */
 const Signup = () => {
@@ -41,15 +40,10 @@ const Signup = () => {
   }
 
   return (
-    <main className="mx-auto max-w-md px-6 py-16">
-      <h1 className="mb-2 font-display text-3xl text-slate-50">
-        Start issuing certificates
-      </h1>
-      <p className="mb-8 text-sm text-slate-400">
-        Create your organisation — you'll be its owner and can invite your team
-        afterwards.
-      </p>
-
+    <AuthPage
+      title="Start issuing certificates"
+      intro="Create your organisation. You'll be its owner and can add your team afterwards."
+    >
       {error && (
         <Alert kind="error" onClose={() => setError(null)}>
           {error}
@@ -69,76 +63,53 @@ const Signup = () => {
       />
 
       <form onSubmit={submit} className="space-y-4">
-        <div>
-          <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-            Organisation *
-          </label>
-          <input
-            required
-            className={inputCls}
-            placeholder="e.g. Your organisation name"
-            value={form.ORG_NAME}
-            onChange={set('ORG_NAME')}
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-            Your name
-          </label>
-          <input
-            className={inputCls}
-            placeholder="John Doe"
-            value={form.FULL_NAME}
-            onChange={set('FULL_NAME')}
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-            Work email *
-          </label>
-          <input
-            required
-            type="email"
-            className={inputCls}
-            placeholder="you@organisation.com"
-            value={form.EMAIL}
-            onChange={set('EMAIL')}
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            Use your work domain — colleagues who sign up with the same domain
-            join this organisation automatically instead of creating a
-            duplicate.
-          </p>
-        </div>
-        <div>
-          <label className="mb-1 block text-xs uppercase tracking-wide text-slate-500">
-            Password *
-          </label>
-          <input
-            required
-            type="password"
-            minLength={8}
-            className={inputCls}
-            placeholder="At least 8 characters"
-            value={form.PASSWORD}
-            onChange={set('PASSWORD')}
-          />
-        </div>
-        <button
-          disabled={busy}
-          className="w-full rounded-lg bg-amber-500 py-2.5 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-        >
+        <Field
+          required
+          label="Organisation"
+          autoComplete="organization"
+          value={form.ORG_NAME}
+          onChange={set('ORG_NAME')}
+        />
+        <Field
+          label="Your name"
+          autoComplete="name"
+          value={form.FULL_NAME}
+          onChange={set('FULL_NAME')}
+        />
+        <Field
+          required
+          type="email"
+          label="Work email"
+          autoComplete="email"
+          hint="Colleagues who sign up with the same work domain join this organisation automatically."
+          value={form.EMAIL}
+          onChange={set('EMAIL')}
+        />
+        <Field
+          required
+          type="password"
+          minLength={8}
+          label="Password"
+          autoComplete="new-password"
+          hint="At least 8 characters."
+          value={form.PASSWORD}
+          onChange={set('PASSWORD')}
+        />
+        <Button type="submit" disabled={busy} className="w-full">
           {busy ? 'Creating your workspace…' : 'Create organisation'}
-        </button>
+        </Button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-500">
+      <p className="mt-6 text-mute">
         Already have an account?{' '}
-        <Link to="/login" className="text-amber-400">
+        <Link
+          to="/login"
+          className="font-semibold text-brand underline underline-offset-4"
+        >
           Sign in
         </Link>
       </p>
-    </main>
+    </AuthPage>
   )
 }
 

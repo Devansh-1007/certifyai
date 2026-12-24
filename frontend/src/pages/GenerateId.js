@@ -1,54 +1,109 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../api/client";
-import { showError } from "../api/errors";
+import { errorMessage } from "../api/errors";
+import Alert from "../components/Alert";
+import TemplateArt from "../components/TemplateArt";
+import { Button, Field, PageHead, Panel, actionCls } from "../components/ui";
+import { useAuth } from "../context/AuthContext";
+import idCard from "../templates/idCard.json";
+import { downloadFile } from "../utils/files";
 
-const inputCls =
-  "w-full rounded-lg border border-slate-700 bg-slate-900 px-4 py-2.5 text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none";
+const TODAY = new Date().toLocaleDateString("en-GB", {
+  day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata",
+});
 
 const GenerateId = () => {
+  const { org } = useAuth();
   const [form, setForm] = useState({ ID_NAME: "", ORG_NAME: "" });
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const set = (k) => (e) => {
+    setForm({ ...form, [k]: e.target.value });
+    setResult(null);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
+    setError(null);
     setResult(null);
     try {
       const { data } = await api.post("/generateId", form);
+      if (!data.ID_DETAILS) throw new Error(data.description);
       setResult(data.ID_DETAILS);
     } catch (err) {
-      showError(err, "Generation failed");
+      setError(err.response || err.isAxiosError ? errorMessage(err) : err.message);
     } finally {
       setBusy(false);
     }
   };
 
+  const download = async (extension) => {
+    try {
+      await downloadFile("/getId", `${result.ID_NAME}.${extension === "pdf" ? "pdf" : "png"}`, {
+        ID_NAME: result.ID_NAME,
+        EXTENSION: extension,
+      });
+    } catch {
+      setError("The download failed. Try again from ID cards.");
+    }
+  };
+
+  const issuer = org?.NAME;
+  // The API returns an existing card without its image instead of a new one.
+  const existing = result && !result.BASE64;
+
   return (
-    <main className="mx-auto max-w-3xl px-6 py-12">
-      <h1 className="mb-2 font-display text-3xl text-slate-50">Generate ID card</h1>
-      <p className="mb-8 text-sm text-slate-400">Portrait ID card with a verification QR, exported as PNG + PDF.</p>
-      <form onSubmit={submit} className="grid gap-4">
-        <input required className={inputCls} placeholder="Holder name *" value={form.ID_NAME} onChange={set("ID_NAME")} />
-        <input className={inputCls} placeholder="Organization name (optional, shown in the header)" value={form.ORG_NAME} onChange={set("ORG_NAME")} />
-        <button disabled={busy} className="rounded-lg bg-amber-500 py-2.5 font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
-          {busy ? "Rendering…" : "Generate ID card"}
-        </button>
-      </form>
-      {result && (
-        <div className="mt-10 rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-          <h2 className="mb-4 font-semibold text-slate-100">{result.ID_NAME}</h2>
-          {result.BASE64 && (
-            <img src={`data:image/png;base64,${result.BASE64}`} alt="id card" className="mx-auto mb-4 w-72 rounded-lg border border-slate-800" />
-          )}
-          <div className="flex justify-center gap-4 text-sm">
-            {result.IMAGE_URL && <a className="text-amber-400 hover:underline" href={result.IMAGE_URL} target="_blank" rel="noreferrer">Open PNG</a>}
-            {result.PDF_URL && <a className="text-amber-400 hover:underline" href={result.PDF_URL} target="_blank" rel="noreferrer">Open PDF</a>}
-          </div>
-        </div>
+    <>
+      <PageHead title="New ID card">One card per name, exported as PNG and PDF.</PageHead>
+      {error && <Alert title="Couldn’t make the card" onClose={() => setError(null)}>{error}</Alert>}
+      {existing && (
+        <Alert kind="warning" title={`${result.ID_NAME} already has a card`}>
+          No new card was made. To replace it, delete the old one in{" "}
+          <Link to="/id-cards" className="font-semibold underline underline-offset-4">ID cards</Link> first.
+        </Alert>
       )}
-    </main>
+      <div className="grid items-start gap-9 md:grid-cols-2">
+        <form onSubmit={submit} className="grid gap-5">
+          <Field required label="Holder name" value={form.ID_NAME} onChange={set("ID_NAME")} />
+          <Field label="Name in the header" hint={`${issuer || "Your organisation"}, if you leave it blank.`} value={form.ORG_NAME} onChange={set("ORG_NAME")} />
+          <Button type="submit" disabled={busy} className="min-h-[52px] text-[17px]">
+            {busy ? "Making the card…" : "Create ID card"}
+          </Button>
+        </form>
+        <Panel title={result?.BASE64 ? "Card created" : "Live preview"}>
+          {result?.BASE64 && (
+            <div className="mb-4 flex items-center gap-6 rounded-lg bg-white px-4 py-1">
+              <button type="button" onClick={() => download("img")} className={actionCls()}>PNG</button>
+              <button type="button" onClick={() => download("pdf")} className={actionCls()}>PDF</button>
+              {result.VERIFY_URL && (
+                <a href={`/verify/${result.VERIFY_URL.split("/").pop()}`} target="_blank" rel="noreferrer" className={actionCls()}>
+                  Verify page
+                </a>
+              )}
+            </div>
+          )}
+          <div className="mx-auto max-w-[290px] shadow-lg">
+            {result?.BASE64 ? (
+              <img src={`data:image/png;base64,${result.BASE64}`} alt={`ID card for ${result.ID_NAME}`} className="block w-full" />
+            ) : (
+              <TemplateArt
+                template={idCard}
+                label="Preview of the ID card"
+                data={{
+                  HOLDER_NAME: form.ID_NAME || "Holder name",
+                  ORG_NAME: form.ORG_NAME || issuer,
+                  ISSUER: issuer,
+                  ISSUE_DATE: TODAY,
+                }}
+              />
+            )}
+          </div>
+        </Panel>
+      </div>
+    </>
   );
 };
 
