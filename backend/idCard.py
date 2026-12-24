@@ -12,9 +12,10 @@ import datetime
 from flask import jsonify
 from img2pdf import convert
 
-from config import bucket, allIdImgPath, allIdPdfPath, base_url
+from config import bucket, allIdImgPath, allIdPdfPath
 from awsS3 import upload_file, getSignedUrl
 from templateEngine import render_template
+import verification
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -24,18 +25,22 @@ _PRESET = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "templateEngine", "presets", "default_id_card.json")
 
 
-def generateID(ID_NAME, CLIENT_ID, ORG_NAME=None):
+def generateID(ID_NAME, CLIENT_ID, ISSUER, ORG_NAME=None):
     try:
         with open(_PRESET) as f:
             template = json.load(f)
 
+        issue_date = datetime.date.today().strftime("%d %B %Y")
+        uid, _ = verification.create_record(
+            CLIENT_ID, ID_NAME, None, issue_date, prefix=verification.ID_CARD_PREFIX,
+        )
+        verify_url = verification.verify_url(uid)
         data = {
             "HOLDER_NAME": ID_NAME,
-            "CLIENT_ID": CLIENT_ID,
-            "ORG_NAME": ORG_NAME or CLIENT_ID.upper(),
-            "ISSUE_DATE": datetime.date.today().strftime("%d %B %Y"),
-            "QR_DATA": "{}/verify/{}/{}".format(base_url or "http://localhost:5000",
-                                                CLIENT_ID, ID_NAME.replace(" ", "-")),
+            "ISSUER": ISSUER,
+            "ORG_NAME": ORG_NAME or ISSUER,
+            "ISSUE_DATE": issue_date,
+            "QR_DATA": verify_url,
         }
         image = render_template(template, data)
 
@@ -67,6 +72,7 @@ def generateID(ID_NAME, CLIENT_ID, ORG_NAME=None):
             "ID_DETAILS": {
                 "ID_NAME": ID_NAME,
                 "CLIENT_ID": CLIENT_ID,
+                "VERIFY_URL": verify_url,
                 "IMAGE_URL": image_url,
                 "PDF_URL": pdf_url,
                 "BASE64": encoded,

@@ -85,7 +85,7 @@
     {
       "id": "issuer",
       "type": "text",
-      "text": "Issued by {CLIENT_ID}",
+      "text": "Issued by {ISSUER}",
       "y": 390,
       "size": 26,
       "font": "arial",
