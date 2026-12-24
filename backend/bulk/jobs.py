@@ -47,9 +47,9 @@ def create_job(client_id, template_name, name_field, rows, report):
     cur = db.cursor()
     cur.execute(
         "INSERT INTO BATCH_JOBS "
-        "(`CLIENT_ID`,`TEMPLATE_NAME`,`NAME_FIELD`,`STATUS`,`TOTAL`,`ROWS_JSON`,`ANOMALIES_JSON`) "
-        "VALUES (%s,%s,%s,'PENDING_REVIEW',%s,%s,%s)",
-        (client_id, template_name, name_field, len(rows),
+        "(`CLIENT_ID`,`ORG_ID`,`TEMPLATE_NAME`,`NAME_FIELD`,`STATUS`,`TOTAL`,`ROWS_JSON`,`ANOMALIES_JSON`) "
+        "VALUES (%s,%s,%s,%s,'PENDING_REVIEW',%s,%s,%s)",
+        (client_id, client_id, template_name, name_field, len(rows),
          json.dumps(rows), json.dumps(report)),
     )
     db.commit()
@@ -106,9 +106,9 @@ def _insert_certificate_row(client_id, cert_name, img_path, pdf_path, b64):
     cur.execute(
         "INSERT INTO CERTIFICATE_DETAILS "
         "(`CERTIFICATE_NAME`,`CERTIFICATE_IMG_PATH`,`CREATED_BY`,`UPDATED_BY`,"
-        "`CERTIFICATE_PDF_PATH`,`UPDATED_ON`,`CLIENT_ID`,`BASE64`) "
-        "VALUES (%s,%s,%s,%s,%s,NOW(),%s,%s)",
-        (cert_name, img_path, client_id, client_id, pdf_path, client_id, b64),
+        "`CERTIFICATE_PDF_PATH`,`UPDATED_ON`,`CLIENT_ID`,`ORG_ID`,`BASE64`) "
+        "VALUES (%s,%s,%s,%s,%s,NOW(),%s,%s,%s)",
+        (cert_name, img_path, client_id, client_id, pdf_path, client_id, client_id, b64),
     )
     db.commit()
 
