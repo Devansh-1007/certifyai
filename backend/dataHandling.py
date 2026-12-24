@@ -177,11 +177,11 @@ def getCertificateInfo(COLUMN, CERTIFICATE_NAME, TABLE):
     return None
 
 
-def getIDInfo(COLUMN, ID_NAME, TABLE):
+def getIDInfo(COLUMN, ID_NAME, TABLE, CLIENT_ID):
     mydb = configureMySQL()
     cursor = mydb.cursor()
-    sql = "SELECT " + COLUMN + " FROM " + TABLE + " WHERE `ID_NAME` = %s"
-    cursor.execute(sql, (ID_NAME,))
+    sql = "SELECT " + COLUMN + " FROM " + TABLE + " WHERE `ID_NAME` = %s AND `CLIENT_ID` = %s"
+    cursor.execute(sql, (ID_NAME, CLIENT_ID))
     result = cursor.fetchone()
     if result is not None:
         data = result[0]

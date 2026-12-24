@@ -24,6 +24,14 @@ _PRESET = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "templateEngine", "presets", "default_id_card.json")
 
 
+def file_key(name):
+    """
+    Escape path separators so a name can't reach another folder. Other names
+    stay as they are, which keeps files saved earlier reachable.
+    """
+    return name.replace("%", "%25").replace("/", "%2F").replace("\\", "%5C")
+
+
 def generateID(ID_NAME, CLIENT_ID, ISSUER, ORG_NAME=None):
     try:
         with open(_PRESET) as f:
@@ -47,8 +55,8 @@ def generateID(ID_NAME, CLIENT_ID, ISSUER, ORG_NAME=None):
         pdf_folder = os.path.join(allIdPdfPath, CLIENT_ID)
         os.makedirs(img_folder, exist_ok=True)
         os.makedirs(pdf_folder, exist_ok=True)
-        img_path = os.path.join(img_folder, ID_NAME + ".png")
-        pdf_path = os.path.join(pdf_folder, ID_NAME + ".pdf")
+        img_path = os.path.join(img_folder, file_key(ID_NAME) + ".png")
+        pdf_path = os.path.join(pdf_folder, file_key(ID_NAME) + ".pdf")
         image.save(img_path)
         with open(pdf_path, "wb") as f:
             f.write(convert(img_path))

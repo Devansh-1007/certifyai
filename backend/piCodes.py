@@ -21,8 +21,8 @@ def generateQR(Client, TABLE):
         box_size=2,
         border=4,
     )
-    img_url = getIDInfo("ID_IMG_PATH", Client.CLIENT_ID, TABLE)
-    pdf_url = getIDInfo("ID_PDF_PATH", Client.CLIENT_ID, TABLE)
+    img_url = getIDInfo("ID_IMG_PATH", Client.CLIENT_ID, TABLE, Client.CLIENT_ID)
+    pdf_url = getIDInfo("ID_PDF_PATH", Client.CLIENT_ID, TABLE, Client.CLIENT_ID)
     data = {
         "CLIENT_ID": Client.CLIENT_ID,
         "CLIENT_NAME": Client.CLIENT_NAME,
@@ -59,8 +59,8 @@ def generateQR(Client, TABLE):
 
 
 def generateBar(Client, TABLE):
-    img_url = getIDInfo("ID_IMG_PATH", Client.CLIENT_ID, TABLE)
-    pdf_url = getIDInfo("ID_PDF_PATH", Client.CLIENT_ID, TABLE)
+    img_url = getIDInfo("ID_IMG_PATH", Client.CLIENT_ID, TABLE, Client.CLIENT_ID)
+    pdf_url = getIDInfo("ID_PDF_PATH", Client.CLIENT_ID, TABLE, Client.CLIENT_ID)
     data = {Client.CLIENT_ID, Client.CLIENT_NAME, img_url, pdf_url}
 
     barcode_data = io.BytesIO()
