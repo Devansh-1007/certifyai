@@ -47,7 +47,7 @@ DESIGN RECIPE (follow unless the user asks otherwise):
 7. Reason line mentioning {EVENT_NAME}: arial ~34, y~650, maxWidth 1300.
 8. "Awarded on {ISSUE_DATE}": arial ~28, y~760.
 9. Signature: line from 1050 to 1400 at y~950, then "{SIGNATORY_NAME}, {SIGNATORY_TITLE}" arial 24 centered at x 1225, y~965, maxWidth 340.
-10. If verification/QR is wanted: qr with data "{VERIFY_URL}", size 160, bottom-left (x 120, y 870).
+10. Always include a verification QR, even if not asked: qr with data exactly "{VERIFY_URL}", size 160, bottom-left (x 120, y 870). Keep that area clear.
 
 Accent palette by mood: formal = gold [176,141,87]; corporate = navy [30,58,95]; nature/eco = deep green [32,74,50]; playful = coral [224,88,66]. Derive others sensibly from the request.
 
@@ -64,7 +64,8 @@ EXAMPLE (formal gold, abbreviated — match this structure and spacing):
   {"type":"text","text":"for outstanding performance in {EVENT_NAME}","y":650,"size":34,"font":"arial","color":[90,90,90],"align":"center","maxWidth":1300},
   {"type":"text","text":"Awarded on {ISSUE_DATE}","y":760,"size":28,"font":"arial","color":[90,90,90],"align":"center","maxWidth":800},
   {"type":"line","x1":1050,"y1":950,"x2":1400,"y2":950,"color":[90,90,90],"width":2},
-  {"type":"text","text":"{SIGNATORY_NAME}, {SIGNATORY_TITLE}","x":1225,"y":965,"size":24,"font":"arial","color":[90,90,90],"align":"center","maxWidth":340}]}
+  {"type":"text","text":"{SIGNATORY_NAME}, {SIGNATORY_TITLE}","x":1225,"y":965,"size":24,"font":"arial","color":[90,90,90],"align":"center","maxWidth":340},
+  {"type":"qr","data":"{VERIFY_URL}","x":120,"y":870,"size":160}]}
 
 If you receive validation errors, fix exactly those problems and emit the full corrected template again."""
 

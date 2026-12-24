@@ -15,7 +15,7 @@ from img2pdf import convert
 from config import bucket, allCertImgPath, allCertPdfPath, base_url
 from awsS3 import upload_file, getSignedUrl
 import verification
-from templateEngine import render_template, extract_placeholders
+from templateEngine import render_template, extract_placeholders, with_verify_qr
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -87,7 +87,7 @@ def render_certificate(CERTIFICATE_NAME, CLIENT_ID, template=None, overrides=Non
     available, and return a plain dict. No Flask request/app context required,
     so this is safe to call from a background worker thread (bulk pipeline).
     """
-    template = template or default_template()
+    template = with_verify_qr(template or default_template())
     image = render_template(template, build_data(template, CERTIFICATE_NAME, CLIENT_ID, overrides))
 
     img_folder_path = os.path.join(allCertImgPath, CLIENT_ID)
