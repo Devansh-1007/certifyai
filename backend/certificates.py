@@ -8,13 +8,13 @@ import re
 import json
 import base64
 import logging
-import datetime
 
 from flask import jsonify
 from img2pdf import convert
 
 from config import bucket, allCertImgPath, allCertPdfPath, base_url
 from awsS3 import upload_file, getSignedUrl
+import verification
 from templateEngine import render_template, extract_placeholders
 
 logging.basicConfig(
@@ -27,7 +27,7 @@ _PRESET = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 DEFAULT_EVENT = "Outstanding Achievement"
 
 
-def _safe_key(value):
+def safe_key(value):
     """
     Flatten an arbitrary name into a safe object key: strip path separators and
     other characters that are unsafe in S3 keys/filenames, collapse dot runs so
@@ -48,7 +48,7 @@ def complete_details(template, overrides, issuer):
     Fill blank details before the certificate is signed, so the verification
     record holds exactly what gets printed.
     """
-    defaults = {"ISSUE_DATE": datetime.date.today().strftime("%d %B %Y")}
+    defaults = {"ISSUE_DATE": verification.today()}
     if issuer:
         defaults["SIGNATORY_NAME"] = issuer
     if "EVENT_NAME" in extract_placeholders(template):
@@ -65,7 +65,7 @@ def build_data(template, RECIPIENT_NAME, CLIENT_ID, overrides=None):
     defaults = {
         "RECIPIENT_NAME": RECIPIENT_NAME,
         "EVENT_NAME": DEFAULT_EVENT,
-        "ISSUE_DATE": datetime.date.today().strftime("%d %B %Y"),
+        "ISSUE_DATE": verification.today(),
         "SIGNATORY_NAME": CLIENT_ID,
         "SIGNATORY_TITLE": "Authorized Signatory",
         # Callers that issue a signed uid override this; the fallback keeps the
@@ -96,7 +96,7 @@ def render_certificate(CERTIFICATE_NAME, CLIENT_ID, template=None, overrides=Non
     os.makedirs(pdf_folder_path, exist_ok=True)
     # Filenames use the issuance uid: recipient names collide, contain characters
     # that are unsafe in object keys, and would overwrite earlier certificates.
-    key = _safe_key(file_key or CERTIFICATE_NAME)
+    key = safe_key(file_key or CERTIFICATE_NAME)
     img_path = os.path.join(img_folder_path, key + ".png")
     pdf_path = os.path.join(pdf_folder_path, key + ".pdf")
 
