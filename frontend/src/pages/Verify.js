@@ -3,9 +3,9 @@ import { useParams, Link } from "react-router-dom";
 import api from "../api/client";
 
 const REASON = {
-  not_found: ["Not found", "No certificate matches this code. It may be mistyped or never issued."],
-  tampered: ["Tampered", "This certificate's details don't match its signature — treat it as invalid."],
-  revoked: ["Revoked", "This certificate was issued but has since been revoked by the issuer."],
+  not_found: ["Not found", "No certificate or ID card matches this code. It may be mistyped or never issued."],
+  tampered: ["Tampered", "These details don't match their signature — treat it as invalid."],
+  revoked: ["Revoked", "This was issued but has since been revoked by the issuer."],
 };
 
 const Row = ({ label, value }) =>
@@ -31,6 +31,7 @@ const Verify = () => {
 
   const { loading, data } = state;
   const valid = data?.valid;
+  const isIdCard = data?.kind === "id_card";
   const [title, blurb] = valid ? ["Genuine", ""] : REASON[data?.reason] || ["Invalid", ""];
 
   return (
@@ -56,18 +57,18 @@ const Verify = () => {
               {valid ? "✓" : "!"}
             </div>
             <h1 className={`font-display text-2xl ${valid ? "text-emerald-300" : "text-rose-300"}`}>
-              {valid ? "Verified certificate" : title}
+              {valid ? `Verified ${isIdCard ? "ID card" : "certificate"}` : title}
             </h1>
             {!valid && blurb && <p className="mx-auto mt-2 max-w-xs text-sm text-slate-400">{blurb}</p>}
           </div>
 
           {data?.recipient && (
             <div className="px-6 py-5">
-              <Row label="Recipient" value={data.recipient} />
+              <Row label={isIdCard ? "Holder" : "Recipient"} value={data.recipient} />
               <Row label="Event / reason" value={data.event} />
               <Row label="Issue date" value={data.issue_date} />
               <Row label="Issuer" value={data.issuer} />
-              <Row label="Certificate ID" value={data.uid} />
+              <Row label={isIdCard ? "Card ID" : "Certificate ID"} value={data.uid} />
             </div>
           )}
         </div>

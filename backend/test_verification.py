@@ -6,6 +6,12 @@ verification.public_result via a monkeypatched get_record.
 Run: pytest test_verification.py -v
 """
 
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+
+from flask import Flask
+
+import idCard
 import verification
 
 
@@ -77,3 +83,48 @@ def test_public_result_revoked(monkeypatch):
     res = verification.public_result("abc123")
     assert res["valid"] is False
     assert res["reason"] == "revoked"
+
+
+def test_public_result_names_the_issuing_organisation(monkeypatch):
+    monkeypatch.setattr(verification, "get_record", lambda uid: _record(ORG_NAME="Acme Inc"))
+    res = verification.public_result("abc123")
+    assert res["issuer"] == "Acme Inc"
+    assert res["kind"] == "certificate"
+
+
+def test_id_card_qr_opens_a_genuine_record(monkeypatch):
+    drawn, stored = {}, {}
+
+    def execute(sql, params):
+        columns = ("CERT_UID", "CLIENT_ID", "ORG_ID", "RECIPIENT_NAME",
+                   "EVENT_NAME", "ISSUE_DATE", "SIGNATURE")
+        stored.update(zip(columns, params, strict=True))
+
+    def render(template, data):
+        drawn.update(data)
+        return render_template(template, data)
+
+    render_template = idCard.render_template
+    db = SimpleNamespace(cursor=lambda: SimpleNamespace(execute=execute), commit=lambda: None)
+    monkeypatch.setattr(verification, "configureMySQL", lambda: db)
+    monkeypatch.setattr(verification, "get_record",
+                        lambda uid: stored if uid == stored["CERT_UID"] else None)
+    monkeypatch.setattr(idCard, "render_template", render)
+    monkeypatch.setattr(idCard, "upload_file", lambda *a: None)
+    monkeypatch.setattr(idCard, "getSignedUrl", lambda *a: "signed")
+
+    with TemporaryDirectory() as folder, Flask(__name__).app_context():
+        monkeypatch.setattr(idCard, "allIdImgPath", folder)
+        monkeypatch.setattr(idCard, "allIdPdfPath", folder)
+        card = idCard.generateID("Asha Rao", "org-1", "Acme Inc").json["ID_DETAILS"]
+
+    assert drawn["QR_DATA"] == card["VERIFY_URL"]
+    assert drawn["ISSUER"] == drawn["ORG_NAME"] == "Acme Inc"
+
+    res = verification.public_result(card["VERIFY_URL"].rsplit("/verify/", 1)[1])
+    assert res["valid"] is True
+    assert res["kind"] == "id_card"
+    assert res["recipient"] == "Asha Rao"
+
+    stored["RECIPIENT_NAME"] = "Mallory"
+    assert verification.public_result(stored["CERT_UID"])["reason"] == "tampered"
