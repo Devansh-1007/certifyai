@@ -12,7 +12,8 @@ from flask import jsonify
 from img2pdf import convert
 
 from config import bucket, allIdImgPath, allIdPdfPath
-from awsS3 import upload_file, getSignedUrl
+from awsS3 import delete_file, upload_file, getSignedUrl
+from dataHandling import configureMySQL
 from templateEngine import render_template
 import verification
 
@@ -30,6 +31,35 @@ def file_key(name):
     stay as they are, which keeps files saved earlier reachable.
     """
     return name.replace("%", "%25").replace("/", "%2F").replace("\\", "%5C")
+
+
+def delete_card(name, org_id):
+    """
+    Delete a card's files, then its rows, so a storage failure leaves the card
+    listed and the delete can be retried. Returns False if there is no such card.
+    """
+    db = configureMySQL()
+    cur = db.cursor()
+    cur.execute("SELECT ID_NAME FROM ID_DETAILS WHERE ORG_ID=%s AND ID_NAME=%s", (org_id, name))
+    stored_names = [row[0] for row in cur.fetchall()]
+    if not stored_names:
+        return False
+
+    for stored in stored_names:
+        for folder, extension in ((allIdImgPath, ".png"), (allIdPdfPath, ".pdf")):
+            path = os.path.join(folder, org_id, file_key(stored) + extension)
+            if bucket:
+                delete_file(path, bucket)
+            if os.path.exists(path):
+                os.remove(path)
+
+    cur.execute(
+        "DELETE FROM CERTIFICATE_VERIFY WHERE CLIENT_ID=%s AND RECIPIENT_NAME=%s AND CERT_UID LIKE %s",
+        (org_id, name, verification.ID_CARD_PREFIX + "%"),
+    )
+    cur.execute("DELETE FROM ID_DETAILS WHERE ORG_ID=%s AND ID_NAME=%s", (org_id, name))
+    db.commit()
+    return True
 
 
 def generateID(ID_NAME, CLIENT_ID, ISSUER, ORG_NAME=None):

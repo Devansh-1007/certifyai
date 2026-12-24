@@ -158,6 +158,20 @@ def set_status(client_id, uid, status):
     return cur.rowcount > 0
 
 
+def set_id_card_status(client_id, name, status):
+    """Revoke / reinstate a card. Returns False if it has no verification record."""
+    db = configureMySQL()
+    cur = db.cursor()
+    card = (client_id, name, ID_CARD_PREFIX + "%")
+    where = " WHERE CLIENT_ID=%s AND RECIPIENT_NAME=%s AND CERT_UID LIKE %s"
+    cur.execute("SELECT COUNT(*) FROM CERTIFICATE_VERIFY" + where, card)
+    if not cur.fetchone()[0]:
+        return False
+    cur.execute("UPDATE CERTIFICATE_VERIFY SET STATUS=%s" + where, (status, *card))
+    db.commit()
+    return True
+
+
 def public_result(uid):
     """
     Build the public verification payload for a UID:
